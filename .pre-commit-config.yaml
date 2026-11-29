@@ -83,6 +83,21 @@ repos:
         always_run: true
         require_serial: true
 
+      # Second opinion, gated as a ratchet rather than as a debt cleanup: pyright
+      # arrives with 238 recorded errors (pandas stub friction, mostly in
+      # `utils/data_loader.py` and the test modules). The check fails when any
+      # file's count grows, when an unknown file errors, or when a count falls
+      # without `pyright-baseline.json` being re-recorded — a recorded number that
+      # no longer matches the tree is a stale claim. Script:
+      # `scripts/tools/pyright_ratchet.py`; rationale in the audit handoff §2.6.
+      - id: pyright-ratchet
+        name: pyright (ratchet)
+        entry: uv run python scripts/tools/pyright_ratchet.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true
+
       - id: ruff
         name: ruff
         entry: uv run ruff check

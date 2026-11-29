@@ -5,7 +5,7 @@
 - **Analyze first** — Understand code, imports, patterns before changes.
 - **Minimal scope** — Only what's needed. No scope-creep refactors.
 - **Check skills** — Before any task, check + follow the matching repository skill in `.agents/skills/`.
-- **Verify** — Lint + type-check after changes. Frontend: `cd app && bun run test:unit && bun run astro check` (astro-check baseline is 0 errors / 0 warnings / 22 hints; touched files must add none). Data boundary: `uv run pytest tests/test_export_app_data.py --no-cov -q` and `uv run ruff check`.
+- **Verify** — Lint + type-check after changes (`uv run mypy` is the gate; `uv run python scripts/tools/pyright_ratchet.py` must report no growth). Frontend: `cd app && bun run test:unit && bun run astro check` (astro-check baseline is 0 errors / 0 warnings / 22 hints; touched files must add none). Data boundary: `uv run pytest tests/test_export_app_data.py --no-cov -q` and `uv run ruff check`.
 - **Restore generated data** — `cd app && bun run build` rewrites `app/public/data/catalog.jsonl.gz`; revert it with `git checkout -- app/public/data/catalog.jsonl.gz` unless a data refresh is authorised.
 - **No commits** — Never commit unless explicitly asked.
 

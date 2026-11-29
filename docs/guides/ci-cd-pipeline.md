@@ -23,6 +23,14 @@ The CI workflow runs these jobs:
    - runs the configured pre-commit checks
 2. `typecheck`
    - runs the supported mypy target set for the core Python surface
+   - runs `scripts/tools/pyright_ratchet.py`, a second checker gated as a
+     **ratchet**: `pyright-baseline.json` records an error count per file, and the
+     check fails when a count grows, when a file it has never seen reports an
+     error, or when a count falls without the baseline being re-recorded. The
+     recorded 238 errors are real debt (pandas stub friction across
+     `utils/data_loader.py` and the test modules), frozen rather than ignored.
+     Re-record deliberately with `--write` and say why in the commit; a pyright
+     upgrade normally needs one in the same commit.
 3. `security`
    - runs `uv run pip-audit --skip-editable` in the CI-parity environment (the
      dev group), which answers "is the environment we run green?"
@@ -387,6 +395,7 @@ Python checks:
 uv sync --dev
 uv run ruff check .
 uv run mypy
+uv run python scripts/tools/pyright_ratchet.py
 uv run pytest
 uv run python scripts/tools/validate_docs_layout.py
 ```

@@ -21,7 +21,7 @@ half-finished change: the tree on `main` is green and deployable.
 | §2.3 rollback                                             | **Rehearsed and closed** — `git revert` on `main`, no policy change             |
 | §2.4 advisories                                           | Renew yearly (expire 2027-02-28)                                                |
 | §2.5 canonical-JSON parity · §2.7 docs · §2.8 key hygiene | Open hygiene, no decision needed                                                |
-| §2.6 Pyright                                              | **The only open decision** — gate it or declare it out                          |
+| §2.6 Pyright                                              | **Gated 2026-11-28** — as a ratchet over 238 recorded errors (§2.4)             |
 
 ## 1. What is done, and what "done" was measured by
 
@@ -203,6 +203,44 @@ The reasoning, because this reverses the framing of the audit:
 Re-open only if an urgent revert ever proves too slow in anger, and then prefer a
 `release-*` tag discipline over a branch-policy exception.
 
+### 2.4 Pyright — gated 2026-11-28, as a ratchet (audit §2.6)
+
+**Decision (owner, 2026-11-28): use pyright as well.** Until now it was neither
+gated nor declared out, so it ran nowhere and `pyrightconfig.json` was unread.
+
+It cannot be gated at zero: a first full run reports **238 errors in 25 of 134
+analysed files** — almost all pandas stub friction (`list[str]` where a
+`SequenceNotStr` is wanted; `utils/data_loader.py` alone accounts for 63) plus the
+144 in the test modules. Cleaning that up is a project of its own, and an un-gated
+checker is decoration.
+
+So it is a **ratchet**, the same shape as the frontend layout budget.
+`pyright-baseline.json` records an error count per file; `scripts/tools/pyright_ratchet.py`
+fails when
+
+- a file's count grows,
+- a file the baseline has never listed reports an error,
+- or a count **falls** without the baseline being re-recorded — a recorded number
+  that no longer matches the tree is a stale claim, so `--write` locks the gain in.
+
+Wired into `pre-commit` (`pyright-ratchet`, immediately after mypy) and the CI
+`typecheck` job, so neither path can skip it. A pyright upgrade changes
+diagnostics and normally needs a `--write` in the same commit: read that diff,
+because counts that move up are new debt, not a recording artefact.
+
+**First find, already fixed.** The one error in `src/` that was not stub noise was
+a real latent hazard, not an annotation problem:
+`onemap.setup_onemap_headers` declares `dict[str, str]` and could fall off the end
+of its body, handing a caller `None`. Every branch above does return or clear the
+token, so the terminal `if not access_token:` guard was unreachable — exactly the
+kind of invariant that quietly rots. It now returns unconditionally and the
+baseline records 237.
+
+Note for whoever revisits: `pyrightconfig.json` `ignore`s four files
+(`components/features.py`, `ingestion/datagov.py`, `utils/proximity.py`,
+`utils/school_features.py`). That is scope, not a clean bill of health — mypy
+covers them, pyright does not.
+
 ## 3. Owner decisions outstanding
 
 Four of five are now decided. The table stays as the record of what was asked and
@@ -212,7 +250,7 @@ what was answered, dated.
 | --- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
 | 1   | Evidence gate: provision for PRs (§2.1) or leave weekly/on-demand                                | **On demand only.** PR provisioning declined; the weekly schedule removed too (§2.1) |
 | 2   | Audit exceptions: keep renewing per-advisory entries, or take the majors that close them in bulk | **Renew yearly.** Entries expire 2027-02-28                                          |
-| 3   | Pyright: gate or declare out (§2.6)                                                              | **Still open** — the only undecided item                                             |
+| 3   | Pyright: gate or declare out (§2.6)                                                              | **Gated** as a ratchet, 238 recorded errors (§2.4)                                   |
 | 4   | Rollback rehearsal (§2.3)                                                                        | **Rehearsed and closed.** `git revert` on `main`; no policy change (§2.3)            |
 | 5   | R2 secrets now exist on the repo for the evidence job; keep or remove                            | **Keep**                                                                             |
 
