@@ -104,8 +104,12 @@ def setup_onemap_headers(settings: Settings) -> dict[str, str]:
             logger.warning("Error decoding token: %s", e)
             access_token = None
 
-    if not access_token:
-        return _request_new_token(settings)
+    # Every path above either returns a usable token or clears `access_token`, so
+    # reaching here means there is nothing to reuse. Returning unconditionally
+    # makes that an invariant of the code rather than of the reader's analysis: a
+    # guard here would let a future edit that leaves a token set fall off the end
+    # of a function declared to return `dict[str, str]` and hand a caller `None`.
+    return _request_new_token(settings)
 
 
 def _get_required_secret(settings: Settings, secret_name: str) -> str:
