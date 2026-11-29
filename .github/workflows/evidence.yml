@@ -7,12 +7,11 @@ name: Evidence
 # producers read, and the job FAILS CLOSED rather than silently measuring
 # nothing.
 #
-# It runs weekly and on demand, NOT on pull requests, and that is a measured
-# decision rather than a placeholder. The `pull_request` trigger was added and
-# then reverted: with the trigger on, the job failed for a reason worth recording.
-#
-# The producers need more than the seven enumerated artifacts. A run of this job
-# from a clean checkout asked for, and did not find:
+# It runs on demand only, NOT on pull requests, and that is a measured decision
+# rather than a placeholder. The `pull_request` trigger was added, reverted, and
+# then declined for good on 2026-11-28. The producers need more than the seven
+# enumerated artifacts: a run of this job from a clean checkout asked for, and did
+# not find:
 #
 #   data/pipeline/01_bronze/external/HawkerCentresGEOJSON.parquet
 #   data/pipeline/01_bronze/bronze_manifest.json
@@ -25,8 +24,9 @@ name: Evidence
 # so a faithful CI run needs the app built as well as the data provisioned.
 # Making this a pull-request gate is therefore its own piece of work — extend the
 # `evidence/` sync scope to cover the generated analysis/forecast surfaces, add a
-# build step, and re-verify — not a trigger flag. Until then the gate stays where
-# it can actually measure: on demand and weekly.
+# build step, and re-verify — not a trigger flag. That work was declined: it buys
+# a guard on changes to already-reviewed ledgers, at the price of provisioning a
+# build output as an evidence input.
 #
 # - **A run either re-measures or fails loudly.** There is no allowlist and no
 #   silent skip: missing inputs name themselves and fail the job.
@@ -41,8 +41,19 @@ name: Evidence
 # the scan or re-pin the ledger in the same commit — do not allowlist it.
 
 on:
-  schedule:
-    - cron: "0 6 * * 1"   # Mondays 06:00 UTC
+  # On demand only, by owner decision (2026-11-28). The gate used to run weekly
+  # as well; a clock added little, because a ledger can only drift when a commit
+  # changes a file it censuses — so the run that matters is the one after a
+  # change, not the one after seven idle days. The one thing a schedule catches
+  # that a push does not is environment-dependent drift (a ledger pinned to files
+  # present locally but absent from the runner); that class was fixed at the root
+  # when the scan surface became tracked-only. `workflow_dispatch` keeps the gate
+  # available without pretending it is a wall.
+  #
+  # Provisioning this job for pull requests was considered and declined in the
+  # same decision: it needs six more inputs, one of them a build output (see the
+  # block below). The CI `test` job already covers the pipeline that produces
+  # these ledgers; the expensive re-measurement stays a deliberate act.
   workflow_dispatch:
 
 permissions:
@@ -71,10 +82,10 @@ jobs:
   evidence:
     name: Evidence producers (read-only --check)
     runs-on: ubuntu-24.04
-    # Kept deliberately: if the `pull_request` trigger is reinstated once the
-    # inputs above are provisioned, fork PRs still cannot work (GitHub does not
-    # expose repository secrets to them) and must be skipped explicitly rather
-    # than reported as drift.
+    # Kept deliberately: no trigger here produces `pull_request` today, and if one
+    # is ever reinstated, fork PRs still cannot work (GitHub does not expose
+    # repository secrets to them) and must be skipped explicitly rather than
+    # reported as drift.
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository

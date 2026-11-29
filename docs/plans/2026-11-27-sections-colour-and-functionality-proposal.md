@@ -235,19 +235,42 @@ history · 1990–2026 (36 years) · nominal SGD · repository snapshot · expor
   (718 px → 390 at a 390 px viewport) after `grid-cols-1` on the workspace grid and
   `break-words` on the release-status digest.
 
-**Known gaps, in priority order:**
+**Owner decisions recorded 2026-11-28** (this closes the register in §9):
 
-1. **`/analytics/findings` stays at ~14 screens** by decision. Reaching the original
-   ≤7 target needs a signed edition (D1(c)), not a layout change.
-2. **Rollback has no practised fast path.** Rehearsed 2026-11-28: dispatching a
-   commit SHA fails (`422 No ref found`), and a tag at the old commit fails at
-   `deploy` because the `github-pages` environment allows `main` only. Revert-on-main
-   works but costs a CI cycle; see the audit handoff §2.3.
-3. **A study page exposes no `aria-current="page"` leaf** — the nav lists
+| Decision                  | Answer                                                                           |
+| ------------------------- | -------------------------------------------------------------------------------- |
+| D1 findings length        | Accept, then beat it: **2.83 screens**, presentation-only — see below            |
+| D2 `/` as Overview        | Rebuilt; marketing hero deleted                                                  |
+| D3 chart-paired tables    | Capped; no exemption remains                                                     |
+| D4 dark mode              | **Light only** — toggle and `.dark` block removed                                |
+| D5 study vs `/data` guide | Both stay                                                                        |
+| C1–C4                     | No change (ink buttons, rust labels, `/analytics/*` URLs, `/dashboard/*` compat) |
+
+**D1 was not closed the way this document expected, and the deviation is the
+interesting part.** The plan was a content split, which would have needed a new
+signed edition because the page reports the edition registry rather than hashing
+what it renders. Instead the sections that carry the evidence now collapse behind
+a native `<details>` — the `h2` stays outside so the in-page anchor still works,
+and the summary's counts are derived from the tables themselves. `docs/analytics/**`
+was never touched (`git diff --stat docs/` empty), so no edition, no ledger re-pin
+and no delegated signature were needed. Measured: `/analytics/findings` **14.05 →
+2.83** screens, archive editions likewise; the budget ratchet dropped 14.1 → 3.9.
+
+**Remaining gaps, and why each is not work in flight:**
+
+1. **`/analytics/findings` is long again the moment a reader opens the evidence.**
+   That is the point: the landing state is short, the evidence is one disclosure
+   away, and the content was never hidden from the document. No further work.
+2. **A study page exposes no `aria-current="page"` leaf** — the nav lists
    destinations, not documents, so `/analytics/findings` marks Research `location`
-   only. Accepted.
-4. **The `data-sources` study and the `/data` guide overlap** (D5(a) keeps both).
-5. **66 inert `dark:` utilities** remain across `.astro`/`.tsx`; harmless, not swept.
+   only. Accepted behaviour, not a defect.
+3. **The `data-sources` study and the `/data` guide overlap** (D5(a) keeps both).
+   Watch for drift between them; the guide derives its numbers, the study cites
+   its edition.
+4. **66 inert `dark:` utilities** remain across `.astro`/`.tsx`; harmless, not swept.
+5. **Rollback, the evidence gate and the data refresh were all decided on
+   2026-11-28** — see the audit handoff §0, §2.1, §2.2 and §2.3. None of them
+   requires a slice.
 
 ## 8. Sequencing
 

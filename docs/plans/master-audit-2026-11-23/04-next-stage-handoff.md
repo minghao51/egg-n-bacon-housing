@@ -11,16 +11,17 @@
 All 18 audit findings are closed and verified. Nothing in this document is a
 half-finished change: the tree on `main` is green and deployable.
 
-**In priority order:**
+**Status of the queue as of 2026-11-28 — nothing here is blocked on work:**
 
-1. **Evidence gate CI provisioning** (§2.1) — the one piece deliberately left
-   undone because it is a provisioning change, not a flag. Blocks nothing else.
-2. **First authorised data refresh** (§2.2) — the three HIGH defects existed to
-   gate this. It is now safe, and it is the only way to prove the fixes on real
-   ingestion end to end.
-3. ~~**Post-merge deploy verification** (§2.3)~~ — **done 2026-11-27**; both
-   deploys green and the live site probed. Only rollback rehearsal is open.
-4. The rest (§2.4–§2.8) is hygiene and two decisions.
+| Item                                                      | Status                                                                          |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| §2.1 evidence gate                                        | **Closed** — on demand only; PR provisioning and the weekly clock both declined |
+| §2.2 data refresh                                         | **Deferred by decision** — safe to run, not wanted yet; studies are unaffected  |
+| §2.3 deploy verification                                  | **Done** 2026-11-27; live site probed                                           |
+| §2.3 rollback                                             | **Rehearsed and closed** — `git revert` on `main`, no policy change             |
+| §2.4 advisories                                           | Renew yearly (expire 2027-02-28)                                                |
+| §2.5 canonical-JSON parity · §2.7 docs · §2.8 key hygiene | Open hygiene, no decision needed                                                |
+| §2.6 Pyright                                              | **The only open decision** — gate it or declare it out                          |
 
 ## 1. What is done, and what "done" was measured by
 
@@ -70,14 +71,26 @@ claim for a new source:
 
 ## 2. Open work
 
-### 2.1 Evidence gate in CI — the one scoped piece left
+### 2.1 Evidence gate in CI — closed 2026-11-28, on demand only
 
-The gate works, is wired, and runs weekly + on demand. **It does not run on pull
-requests**, and that was a reversal after trying it.
+**Decision (owner, 2026-11-28): the gate stays `workflow_dispatch`-only. The
+weekly schedule was removed too, and the pull-request provisioning was declined.**
+The workflow header records the reasoning; the short version:
 
-**Why the trigger was reverted.** With `pull_request` enabled, the job failed
-from a clean checkout asking for six inputs the seven-artifact scope does not
-carry:
+- A ledger is a census of committed files, so it can only drift when a **commit**
+  changes one. The run that matters is the one after a change — not the one after
+  seven idle days.
+- The one thing a clock catches that a push does not is environment-dependent
+  drift (a ledger pinned to files present locally but absent from the runner).
+  That class was fixed at the root when the scan surface became tracked-only.
+- Making it a PR gate needs six more inputs, one of them a build output
+  (`app/dist/data/analysis/causal_did_analysis.png`). Provisioning a build
+  artefact as an evidence input is a poor trade for a guard on ledgers that are
+  already reviewed; CI's `test` job already covers the pipeline that produces
+  them.
+
+**Kept for the record** — the six inputs a clean-checkout run asked for, i.e. what
+the declined work would have had to provision:
 
 ```
 data/pipeline/01_bronze/external/HawkerCentresGEOJSON.parquet
@@ -88,33 +101,30 @@ data/forecasts/hdb_price_forecasts.csv
 app/dist/data/analysis/causal_did_analysis.png   <- a BUILD OUTPUT
 ```
 
-The last line is decisive: a producer reads a _shipped asset_ out of `app/dist`,
-so a faithful CI run needs the app **built** as well as data provisioned.
+**Watch the cost model if this is ever revisited:** every producer is a census
+over files. Anything untracked — generated output, prose, formatter output —
+cannot be in a hash CI must reproduce. That rule caused four separate re-pins in
+one branch; see §4 (traps 7–8).
 
-**To close it:**
+### 2.2 First authorised data refresh — deferred 2026-11-28
 
-1. Enumerate, per producer, every path it opens (grep the producer for
-   `read_parquet|read_csv|open(|Path(`), and derive the minimal provable set.
-2. Extend `EVIDENCE_FILES` in `scripts/00_sync_data.py` — or add a second scope —
-   to cover `01_bronze/external/**`, `bronze_manifest.json`, `data/analysis/**`
-   and `data/forecasts/**`. Reuse `_resolve_local_target` and the sha256
-   machinery; do **not** add a parallel code path.
-3. Add a build step to `.github/workflows/evidence.yml`, or change the producer
-   that reads `app/dist` to read the committed source instead — prefer the
-   latter, since a build output is a poor evidence input.
-4. Re-enable `pull_request:` and delete the "NOT on pull requests" rationale
-   block. The fork guard is already in place and commented for that moment.
-5. **Acceptance:** the job passes from a clean checkout on a PR, and the first
-   deliberate drift still fails it.
+The audit's gate was "do not refresh until CORE-1/2/3 are fixed". They are, so the
+refresh is **safe**; the owner has decided it is **not yet wanted**. Recorded here
+so a later reader does not treat the absence of a refresh as an oversight:
 
-**Watch the cost model:** every producer is a census over files. Anything
-untracked — generated output, prose, formatter output — cannot be in a hash CI
-must reproduce. That single rule caused four separate re-pins in one branch;
-see §4.
+- **Nothing is wrong.** `/data` states the published cutoff (2026-10) and every
+  figure carries its period. The site is an honest snapshot, not a stale one.
+- **A refresh does not require re-analysing the studies.** They are separate
+  planes: the pipeline data would move and some ledgers would re-pin; each study
+  is a frozen edition pinned by `editionSha256` with its own evidence artefact and
+  cutoff, and stays exactly as signed. Re-running a study against a new window is
+  a _new research run producing a new edition_ — its own decision.
+- **Do it when** you want fresher published numbers and have time to review the
+  ledger diffs, ideally in the same cycle as a study you want re-run so data and
+  analysis move together. One caveat: refreshing widens the gap between the live
+  observed figures and the studies' cited cutoffs. That is labelled, but visible.
 
-### 2.2 First authorised data refresh
-
-The audit's gate was "do not refresh until CORE-1/2/3 are fixed". They are.
+Commands, when that day comes (unchanged):
 
 ```bash
 uv run python scripts/40_refresh_rolling.py --stale-only --run   # retries a failed fetch by design
@@ -123,16 +133,11 @@ uv run python scripts/tools/validate_docs_layout.py
 uv run python scripts/99_cleanup.py                               # cache stats + clear
 ```
 
-Then, in order: regenerate the catalog (`scripts/generate_catalog.py`), check
-plausibility and coverage warnings, re-run the 13 evidence producers (expect
-drift — a refresh moves data-derived numbers), and **review each ledger diff
-before re-pinning**. A refresh is exactly where CORE-5's retry and CORE-2's
-reconciliation earn their keep: watch for `IncompleteDatasetFetchError` and treat
-it as a real finding, not an obstacle.
-
-**Acceptance:** pipeline completes, catalog regenerates cleanly,
-`check_catalog.py` passes, every producer drift is explained by the new data, and
-the site builds with all editions still verifying.
+Then regenerate the catalog (`scripts/generate_catalog.py`), re-run the 13
+evidence producers (expect drift — a refresh moves data-derived numbers), and
+**review each ledger diff before re-pinning**. A refresh is where CORE-5's retry
+and CORE-2's reconciliation earn their keep: watch for
+`IncompleteDatasetFetchError` and treat it as a real finding.
 
 ### 2.3 Post-merge deploy verification — verified 2026-11-27; rollback open
 
@@ -179,19 +184,37 @@ So a rollback is **not** "dispatch the old commit". The three real options:
 | Allow a rollback ref               | Add a tag or branch pattern to the environment's deployment branch policy, then dispatch on it | Admin action + a second rehearsal to prove it; changes the release contract                     |
 | Force-push `main` backwards        | not recommended                                                                                | Bypasses every gate and rewrites history                                                        |
 
-It remains a release-process gap in one sense: an **urgent** rollback has no
-practised path faster than a revert. That is an owner decision (§3 #4), and the
-mechanism is at least now measured rather than assumed.
+**Decision (owner, 2026-11-28): closed. Rollback is `git revert` on `main`, and
+no deployment-policy change will be made.**
+
+The reasoning, because this reverses the framing of the audit:
+
+- The published artefact is **derived from git**. There is no database, no session
+  state, no partially-migrated schema — nothing to restore that the repo cannot
+  regenerate. A revert _is_ the rollback, and it carries a review, a full gate and
+  an audit trail that a re-deploy of an old tag does not.
+- The `main`-only environment policy is not the defect it looked like. It is the
+  guard that prevented a stray tag from publishing during the rehearsal itself.
+  Weakening it to save three to five minutes trades a permanent safety property
+  for a convenience.
+- The gap recorded across three audits was a gap in **practice**, and it is now
+  closed by having rehearsed the mechanism and measured its cost (~one CI cycle).
+
+Re-open only if an urgent revert ever proves too slow in anger, and then prefer a
+`release-*` tag discipline over a branch-policy exception.
 
 ## 3. Owner decisions outstanding
 
-| #   | Decision                                                                                         | Default if silent             |
-| --- | ------------------------------------------------------------------------------------------------ | ----------------------------- |
-| 1   | Evidence gate: provision for PRs (§2.1) or leave weekly/on-demand                                | weekly/on-demand              |
-| 2   | Audit exceptions: keep renewing per-advisory entries, or take the majors that close them in bulk | renew yearly                  |
-| 3   | Pyright: gate or declare out (§2.6)                                                              | ambiguity persists — pick one |
-| 4   | Rollback rehearsal (§2.3)                                                                        | remains unrehearsed           |
-| 5   | R2 secrets now exist on the repo for the evidence job; keep or remove                            | keep                          |
+Four of five are now decided. The table stays as the record of what was asked and
+what was answered, dated.
+
+| #   | Decision                                                                                         | Decided (2026-11-28)                                                                 |
+| --- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| 1   | Evidence gate: provision for PRs (§2.1) or leave weekly/on-demand                                | **On demand only.** PR provisioning declined; the weekly schedule removed too (§2.1) |
+| 2   | Audit exceptions: keep renewing per-advisory entries, or take the majors that close them in bulk | **Renew yearly.** Entries expire 2027-02-28                                          |
+| 3   | Pyright: gate or declare out (§2.6)                                                              | **Still open** — the only undecided item                                             |
+| 4   | Rollback rehearsal (§2.3)                                                                        | **Rehearsed and closed.** `git revert` on `main`; no policy change (§2.3)            |
+| 5   | R2 secrets now exist on the repo for the evidence job; keep or remove                            | **Keep**                                                                             |
 
 ## 4. Traps that cost real time — read before repeating the work
 
