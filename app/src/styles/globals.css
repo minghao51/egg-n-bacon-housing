@@ -51,6 +51,14 @@
     --font-display: Georgia, "Times New Roman", serif;
     --font-body: Arial, Helvetica, system-ui, sans-serif;
 
+    /*
+     * A right-pointing chevron, painted through a mask by the evidence
+     * disclosure's summary (see `.evidence-disclosure`). It is a shape, not a
+     * colour: the pseudo-element supplies the colour from an existing token, so
+     * nothing here duplicates a hex value.
+     */
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M4 2l4 4-4 4' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+
     /* Semantic mappings */
     --background: 42 35.7% 94.5%; /* paper #F6F3EC */
     --foreground: 190.7 37.8% 14.5%; /* ink #172E33 */
@@ -223,6 +231,59 @@
   top: 0;
   z-index: 1;
   background: hsl(var(--card));
+}
+
+/*
+ * Evidence disclosure (S11).
+ *
+ * `rehypeCollapseEvidenceSections` in `astro.config.mjs` wraps a long evidence
+ * section's body in `<details data-evidence-disclosure>`; the two rules are one
+ * budget, taken at two levels: a table is capped at 600px, and a section past
+ * fifteen body rows of evidence collapses instead of stacking those caps. The
+ * `<h2>` deliberately stays outside, so its id is still a scroll target and the
+ * in-page nav keeps working.
+ *
+ * The `<summary>` is the whole affordance: a pointer cursor, a chevron that
+ * turns with the state, and the focus ring the global `summary:focus-visible`
+ * rule above already draws — no second ring is defined here. Nothing animates,
+ * and the disclosure state is the element's own, not something a stylesheet
+ * fakes.
+ */
+.evidence-disclosure {
+  @apply my-6;
+}
+
+.evidence-disclosure > summary {
+  @apply inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-muted/40 px-4 py-2 text-sm font-semibold text-foreground;
+  /* The native marker would double up with the chevron drawn below. */
+  list-style: none;
+}
+
+.evidence-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+/*
+ * The state chevron is an empty pseudo-element painted through a mask, not
+ * generated text. That is deliberate: a `content: "▸"` glyph is announced by
+ * assistive technology as a stray character beside the label, while an empty
+ * pseudo-element says nothing and the disclosure's own expanded state is
+ * already exposed by the browser. It takes its colour from the token, so it
+ * follows the palette rather than duplicating a hex value.
+ */
+.evidence-disclosure > summary::before {
+  content: "";
+  width: 0.75rem;
+  height: 0.75rem;
+  flex: none;
+  background-color: hsl(var(--primary));
+  -webkit-mask: var(--chevron) no-repeat center / contain;
+  mask: var(--chevron) no-repeat center / contain;
+  transition: none;
+}
+
+.evidence-disclosure[open] > summary::before {
+  transform: rotate(90deg);
 }
 
 /*

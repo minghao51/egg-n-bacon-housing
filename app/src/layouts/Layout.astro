@@ -44,5 +44,47 @@ const {
     <div class="flex flex-col min-h-screen">
       <slot />
     </div>
+
+    <!--
+      Reveal an anchor that sits inside a closed evidence disclosure.
+
+      `rehypeCollapseEvidenceSections` (astro.config.mjs) puts a study's H3s
+      inside `<details data-evidence-disclosure>`, so an in-page link to one of
+      them points at something that is not rendered. Chromium opens the
+      disclosure when it scrolls to such a fragment; Firefox and Safari do not,
+      and the click would silently do nothing. This opens every closed ancestor
+      and re-runs the scroll, so the link behaves the same in every engine.
+
+      Progressive enhancement only: the disclosure is a native `<details>` a
+      reader opens themselves, so the page is whole without this script.
+    -->
+    <script>
+      const revealAnchoredDisclosure = () => {
+        if (!location.hash) return;
+        let target = null;
+        try {
+          // An id is not a selector, so it is looked up, not queried: no
+          // `querySelector` to throw on an odd or author-typed hash.
+          target = document.getElementById(
+            decodeURIComponent(location.hash.slice(1)),
+          );
+        } catch {
+          return;
+        }
+        if (!target) return;
+        // Document order is outermost-first, so the geometry is final before
+        // the scroll — `scrollIntoView` still honours the heading's margins.
+        const closed = Array.from(document.querySelectorAll("details")).filter(
+          (details) => !details.open && details.contains(target),
+        );
+        if (closed.length === 0) return;
+        closed.forEach((details) => {
+          details.open = true;
+        });
+        target.scrollIntoView();
+      };
+      revealAnchoredDisclosure();
+      window.addEventListener("hashchange", revealAnchoredDisclosure);
+    </script>
   </body>
 </html>

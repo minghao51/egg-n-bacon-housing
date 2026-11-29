@@ -164,6 +164,156 @@ function tableRegion(table, marker) {
   };
 }
 
+/**
+ * Collapse a whole evidence section behind a native disclosure.
+ *
+ * Bounding each table was not enough: `/analytics/findings` still measured
+ * 14.05 screens at 1280×720 because its two evidence sections carry five and
+ * two tables plus the prose that reads them, and a reader who wants the
+ * argument rather than the audit trail had to scroll past all of it. A section
+ * whose tables hold more than `EVIDENCE_DISCLOSURE_ROW_THRESHOLD` body rows is
+ * therefore closed behind a native `<details>` on first load.
+ *
+ * The `<h2>` stays **outside** the disclosure. The in-page nav links to
+ * `#heading`, and a heading inside a closed `<details>` cannot be scrolled to
+ * or revealed, so an "On this page" link would silently do nothing. Only the
+ * body collapses; the heading keeps its id and stays in the flow.
+ *
+ * `<details>`/`<summary>` are the whole mechanism — no script, no `role` and no
+ * `aria-expanded` of our own, because the native element already exposes that
+ * state and the keyboard operation. The summary is a control label derived from
+ * what sits behind it (`Show the evidence · 2 tables, 36 rows`), not editorial
+ * copy. Presentation lives in `src/styles/globals.css` under
+ * `.evidence-disclosure`, because the archive route renders the same markdown.
+ *
+ * This runs after `rehypeWrapTables`, so the tables it counts are already
+ * scroll regions with their chart markers inside them.
+ */
+function rehypeCollapseEvidenceSections() {
+  return function (tree) {
+    tree.children = collapseEvidenceSections(tree.children ?? []);
+  };
+}
+
+/**
+ * The two length rules are one budget expressed at two levels.
+ *
+ * `.table-scroll` caps a single table at 600px (`max-height: 37.5rem` in
+ * `src/styles/globals.css`); the row count below is the same allowance applied
+ * to a whole section. A table rolled into that cap costs a reader a fraction of
+ * a screen, so a section holding more than fifteen body rows of evidence is a
+ * section that is mostly tables — past that point the argument is not what the
+ * reader is looking at, and the evidence collapses behind one control.
+ */
+const EVIDENCE_DISCLOSURE_ROW_THRESHOLD = 15;
+
+/**
+ * Walk the article's top-level blocks and, for each `##` section whose evidence
+ * tables clear the row threshold, replace the body after the heading with a
+ * `<details>` holding a `<summary>` and that body.
+ *
+ * A section ends at the next heading of depth 1 or 2 — a stripped leading H1
+ * leaves nothing above the first `##`, so in practice at the next `##` — which
+ * keeps each disclosure owned by exactly one heading.
+ */
+function collapseEvidenceSections(children) {
+  const collapsed = [];
+  let index = 0;
+  while (index < children.length) {
+    const node = children[index];
+    collapsed.push(node);
+    index++;
+    if (!isHeadingDepth(node, 2)) continue;
+    const body = [];
+    while (index < children.length && !isSectionEnd(children[index])) {
+      body.push(children[index]);
+      index++;
+    }
+    const evidence = evidenceBudget(body);
+    if (evidence.rows <= EVIDENCE_DISCLOSURE_ROW_THRESHOLD) {
+      collapsed.push(...body);
+      continue;
+    }
+    // Trailing block separators belong to the article, not to the disclosure:
+    // a blank block inside `<details>` is still a margin.
+    let tail = body.length;
+    while (tail > 0 && isBlankText(body[tail - 1])) tail--;
+    collapsed.push(evidenceDisclosure(body.slice(0, tail), evidence));
+    collapsed.push(...body.slice(tail));
+  }
+  return collapsed;
+}
+
+const isHeadingDepth = (node, depth) =>
+  node?.type === "element" && node.tagName === `h${depth}`;
+
+/** A `##` section (or the document's own heading) ends the current one. */
+const isSectionEnd = (node) =>
+  isHeadingDepth(node, 1) || isHeadingDepth(node, 2);
+
+/**
+ * How much evidence a section holds: how many tables it renders (nested ones
+ * included) and how many body rows those tables have between them. The header
+ * row is not evidence, so only `<tbody>` rows are counted; a table authored
+ * without a `<tbody>` is counted as all of its rows but the header.
+ */
+function evidenceBudget(nodes) {
+  const tables = collectElements(nodes, "table");
+  const rows = tables.reduce((total, table) => total + bodyRowCount(table), 0);
+  return { tables: tables.length, rows };
+}
+
+function bodyRowCount(table) {
+  const countRows = (parent) =>
+    (parent.children ?? []).filter((child) => isElement(child, "tr")).length;
+  const bodies = collectElements(table.children ?? [], "tbody");
+  if (bodies.length > 0) {
+    return bodies.reduce((total, body) => total + countRows(body), 0);
+  }
+  // No `<tbody>`: the header row is the one `<th>` row, if any.
+  const rows = collectElements(table.children ?? [], "tr");
+  const headerRows = rows.filter((row) =>
+    (row.children ?? []).some((cell) => isElement(cell, "th")),
+  ).length;
+  return Math.max(rows.length - Math.max(headerRows, 1), 0);
+}
+
+function collectElements(nodes, tagName, found = []) {
+  for (const node of nodes) {
+    if (isElement(node, tagName)) found.push(node);
+    if (node.children) collectElements(node.children, tagName, found);
+  }
+  return found;
+}
+
+/** `1 table, 1 row` — the label has to read as English at every count. */
+const plural = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+function evidenceDisclosure(body, { tables, rows }) {
+  return {
+    type: "element",
+    tagName: "details",
+    properties: {
+      className: ["evidence-disclosure"],
+      dataEvidenceDisclosure: "true",
+    },
+    children: [
+      {
+        type: "element",
+        tagName: "summary",
+        properties: {},
+        children: [
+          {
+            type: "text",
+            value: `Show the evidence · ${plural(tables, "table")}, ${plural(rows, "row")}`,
+          },
+        ],
+      },
+      ...body,
+    ],
+  };
+}
+
 export default defineConfig({
   // One env file for the whole repository: the Python pipeline reads `.env` at
   // the repo root (pydantic-settings), so Vite's env dir is pointed at the
@@ -183,7 +333,11 @@ export default defineConfig({
     // defaults included), so rendering is unchanged.
     processor: unified({
       remarkPlugins: [remarkMath, remarkStripLeadingH1, remarkFixImagePaths],
-      rehypePlugins: [rehypeKatex, rehypeWrapTables],
+      rehypePlugins: [
+        rehypeKatex,
+        rehypeWrapTables,
+        rehypeCollapseEvidenceSections,
+      ],
     }),
   },
   site: isPagesDeploy
