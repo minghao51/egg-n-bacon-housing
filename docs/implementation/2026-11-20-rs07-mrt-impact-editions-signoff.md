@@ -45,3 +45,25 @@ The `15x` condo-versus-HDB multiple, the SHAP importance ranking (no artefact), 
 ## Verification at sign-off
 
 ledger `--check` byte-identical twice and after a full pytest run; lexicon 0 forbidden; hooks green; registry entry approved with three attestations on the ledger hash and `editionSha256` on the text; the archive route re-verifies the text hash at build time.
+
+
+## 2026-12-02 ledger re-pin
+
+- **Date:** 2026-12-02
+- **New canonical ledger sha256:** `6279fd81d2772bdafe9cbbea1d1f61399b36d52ae2d7ff9bf98279952959eb67`
+- **Evidence path:** `docs/implementation/2026-12-02-ledger-repin-review.md`
+- **Scope:** all three registry sign-offs on this edition; only ledger citation and hash bookkeeping changed. No published-data refresh or scientific claim change was authorised. The historical sections above are left as recorded.
+
+### Verbatim statements
+
+**Source (owner, `howt`):**
+
+> Owner decision 2026-12-02: authorised the baseline-debt work order, including source fixes and evidence-ledger re-pins; no published-data refresh was authorised.
+
+**Scientific (`openai-codex/gpt-6-luna (xhigh)`, independent recorded validation — luna-validator agent `f7147d09-49de-4b5`):**
+
+> On 2026-12-02, I verified that the six ledger diffs contain only permitted citation, scan-manifest and bookkeeping changes; the six evidence packs and six editions change only ledger citations and recorded ledger hashes/byte counts. No coefficient, statistic, p-value, sample size, row count, cutoff, disposition or scientific claim changed in these diffs. The six canonical ledger hashes match the supplied values, and edition-registry.ts and sign-off records were not touched. This verifies the stated diffs and hashes, not the underlying scientific validity of the claims.
+
+**Publication (owner, `howt`):**
+
+> Owner decision 2026-12-02: publication of the six re-pinned editions is limited to ledger citation and hash bookkeeping; no data refresh or scientific claim change was authorised.

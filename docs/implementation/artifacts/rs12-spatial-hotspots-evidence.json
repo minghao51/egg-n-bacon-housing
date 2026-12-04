@@ -3533,7 +3533,7 @@
         "app/src/components/studies/",
         "app/tests/"
       ],
-      "filesScanned": 341,
+      "filesScanned": 345,
       "method": "case-insensitive substring count per file; every matched file is listed with its count and first matching line. A match is a string occurrence, not a finding about origin",
       "retainedEditionNote": "frozen legacy editions stay IN the scan (their literals are what the token search is matched against); every other docs/analytics/editions/ path is excluded as programme output signed after this study started",
       "retainedEditionPrefix": "docs/analytics/editions/legacy/",
@@ -4299,7 +4299,7 @@
         "occurrences": 2
       },
       "hotspot": {
-        "files": 61,
+        "files": 62,
         "matchedFiles": [
           {
             "firstQuote": "- Integrating insights from analytics documents in `docs/analytics/` (spatial hotspots, spatial autocorrelation, MRT impact, school quality,",
@@ -4567,6 +4567,11 @@
             "path": "src/egg_n_bacon_housing/schemas/platinum_models.py"
           },
           {
+            "firstQuote": "\"validate_appreciation_hotspots\",",
+            "occurrences": 1,
+            "path": "src/egg_n_bacon_housing/utils/hamilton_cache.py"
+          },
+          {
             "firstQuote": "\"appreciation_hotspots\",",
             "occurrences": 2,
             "path": "src/egg_n_bacon_housing/utils/output_registry.py"
@@ -4607,7 +4612,7 @@
             "path": "tests/test_pipeline.py"
           }
         ],
-        "occurrences": 421
+        "occurrences": 422
       },
       "knn": {
         "files": 6,

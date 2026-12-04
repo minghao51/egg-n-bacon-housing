@@ -124,7 +124,7 @@
         "app/src/components/studies/",
         "app/tests/"
       ],
-      "filesScanned": 257,
+      "filesScanned": 260,
       "meaning": "no lease-decay implementation was found on the scanned surface: every token match is prose (the frozen legacy texts, their live twins) or this series' stored-asset wiring in the app. Hits are NOT claimed to be uniformly prose or false positives — the files list records every one. The programme's own surfaces are excluded and the exclusion is disclosed here: app/src/components/studies/ (edition registry/pages), app/tests/ (fixtures), .secrets.baseline, docs/plans/ (the planning/spec surface: plan and audit prose about the method, which mentions lease_decay in the method's own vocabulary — pinning it made this ledger drift on the act of recording why it drifted), docs/guides/ (the operational surface: runbooks, setup notes and CI descriptions about the programme, whose prose names this study's --check command without implementing or evidencing its method — these scans establish absence FROM CODE, not absence from documentation), and docs/plans/2026-11-12-reporting-refresh-decisions.md (D12 register) are excluded; the frozen legacy originals stay IN the scan because the article's method claims are what the tokens are matched against. Every scanned file is pinned by sha256 and byte count in scannedFiles; scannedFilesManifestSha256 binds the set, and filesScanned is its length",
       "retainedEditionPrefix": "docs/analytics/editions/legacy/",
       "roots": [
@@ -134,11 +134,6 @@
         "app/src"
       ],
       "scannedFiles": [
-        {
-          "bytes": 1897,
-          "path": "app/src/components/DarkModeToggle.tsx",
-          "sha256": "7a281db6e9f09b38142ed610bea6d731b70a65b893075acae4bac66c1d4a18b4"
-        },
         {
           "bytes": 732,
           "path": "app/src/components/MarkdownContent.tsx",
@@ -190,14 +185,14 @@
           "sha256": "9e9525dc29d4887dec9782b56f92d9e4795ec930f018abd1d2c188b11a305b5f"
         },
         {
-          "bytes": 2526,
+          "bytes": 2493,
           "path": "app/src/components/charts/ComparisonChart.tsx",
-          "sha256": "75359be93e24997211abae8e460f5d7386cc1eb36ec9d78723173ec151dcfd0b"
+          "sha256": "f038eb50b1b6585117cae50f0378e89ea0fb2fdadd6585f87e5f461778c4adf2"
         },
         {
-          "bytes": 5898,
+          "bytes": 7505,
           "path": "app/src/components/charts/InlineChartRenderer.tsx",
-          "sha256": "8efbbc352398fc43cc4978d77aa87723d2f4ae235cbd97c4d7f2ec575593e03c"
+          "sha256": "9ad4f59eea1b5d29d637c56f686ea88663a27611cee966fbd3bdb1485d97b04b"
         },
         {
           "bytes": 4564,
@@ -205,14 +200,14 @@
           "sha256": "8738f1506f5ad1edfcbb134b5f13df7b7485ec2b5dd826860038efcd14011a32"
         },
         {
-          "bytes": 2550,
+          "bytes": 2375,
           "path": "app/src/components/charts/StatisticalPlot.tsx",
-          "sha256": "94b95daf0d5ad8f53e33f1de5bf0a8140dc4b26bfdfff0fe61482a7bdca4b7bb"
+          "sha256": "a2db4eeaca12f1b3b5e16522f7642e318cc239b24bc61a1b030aa6a2f1c15538"
         },
         {
-          "bytes": 2076,
+          "bytes": 2043,
           "path": "app/src/components/charts/TimeSeriesChart.tsx",
-          "sha256": "d3e40a794485e5c661c5aa7021b2a8d0fd972d41a840df8017e0fd6bae81df9c"
+          "sha256": "cc38f92b3231a038f0aba65289c1578b9377b249095c515245ddb2b79fc4af30"
         },
         {
           "bytes": 1628,
@@ -220,9 +215,9 @@
           "sha256": "563b51e9fa17507629ea75659f86d5d7fa3a8cee465115a868e798340a9e1753"
         },
         {
-          "bytes": 29653,
+          "bytes": 29947,
           "path": "app/src/components/dashboard/MarketOverviewDashboard.tsx",
-          "sha256": "098dc03a2d2368b492c19fdc400fd5b4a9eec768f66fe630b06d61dc822f7ce7"
+          "sha256": "c906328e25d94a640284d9686645121b5229789658d9b2c92d4835281b7fd71f"
         },
         {
           "bytes": 2238,
@@ -230,19 +225,19 @@
           "sha256": "113d59b244578d8811d47ba2fdd03405f29601698841b5d1dba85314d92d3135"
         },
         {
-          "bytes": 34691,
+          "bytes": 35084,
           "path": "app/src/components/dashboard/PriceMap.tsx",
-          "sha256": "62357c4f7ce4a770d16a2a8a1e0a9f8e778fe81af3c0b6eefd9a18c58571f17c"
+          "sha256": "cb47be6e167860aa1e330953663128db214183eccf11568e79c63d7c6be227f7"
         },
         {
-          "bytes": 2330,
+          "bytes": 2427,
           "path": "app/src/components/dashboard/PriceTrendsChart.tsx",
-          "sha256": "353c2fe966ba53b138787975e22e533a6df76840321d67b0ee975bea9a71b4ad"
+          "sha256": "6fc2674f3e9bd27c1f14d753cad6239b654e21f8889f490007594fbabe6a45ed"
         },
         {
-          "bytes": 9145,
+          "bytes": 9143,
           "path": "app/src/components/dashboard/SegmentsAnalysis.tsx",
-          "sha256": "cacee4e971d257790fcde9a0cfd4c326a4c6d7bc3dc8933de7d3c43574c1487f"
+          "sha256": "831e76ca6586cf79fbf9654d5f409216bb4d906e6cd694fb5894f3a537edd832"
         },
         {
           "bytes": 5061,
@@ -250,9 +245,9 @@
           "sha256": "9b43b4b59f2046b2ae1c1296285eb16d1df6181b006a6e1c23ed12c1dc2923a5"
         },
         {
-          "bytes": 1777,
+          "bytes": 1927,
           "path": "app/src/components/dashboard/TransactionVolumeChart.tsx",
-          "sha256": "46b8ef986ae21d0aae622f5163ffe2f0b5536cec28bf063b128f0b2226cfd8fb"
+          "sha256": "32172971ffcb466812e14a60571582ed5db301ec278d15a3b74683f96267b86f"
         },
         {
           "bytes": 7662,
@@ -265,14 +260,14 @@
           "sha256": "faaf07ab746197f03e19ea5be274dff2fc1ca7ab7664d34f395313e5df70581c"
         },
         {
-          "bytes": 12851,
+          "bytes": 13147,
           "path": "app/src/components/dashboard/leaderboard/LeaderboardMap.tsx",
-          "sha256": "5cef8287e49f5af664a67085bb01af7bbe548c58db228555aeb8d8c6879d2f69"
+          "sha256": "e0c459c82fce1d214571ba2b9eb903b76b1ed88946762a32e93fb882967bdf14"
         },
         {
-          "bytes": 8054,
+          "bytes": 8908,
           "path": "app/src/components/dashboard/leaderboard/LeaderboardTable.tsx",
-          "sha256": "360d60b0e025f02701b24b79d150fe86bc2b00fe3b1bf7c0f0de021f6d446299"
+          "sha256": "9b4a7280bd480ac06545a861b8b3e7b93e334db9be60e73db171e4fda301b746"
         },
         {
           "bytes": 7333,
@@ -365,14 +360,14 @@
           "sha256": "624d57081975fabbe06c28f05f4d6040046920490ac10d11ff0b5fac3d286b4e"
         },
         {
-          "bytes": 8949,
+          "bytes": 9130,
           "path": "app/src/components/dashboard/segments/investigate/SegmentAreaMap.tsx",
-          "sha256": "02ab1200373f73a7e00edee415f835e31f4d2f97b4954f53fc2f8cd0a3df839c"
+          "sha256": "0335adee89c536b218d7a22494255f1137245a1a91a1f1a65831da8ef303ecf9"
         },
         {
-          "bytes": 4666,
+          "bytes": 5422,
           "path": "app/src/components/dashboard/segments/investigate/SegmentAreaTable.tsx",
-          "sha256": "77421092287b8c6d1a1e1ad63da3195e2d9a9f2b143391c2cc105715ba43be39"
+          "sha256": "d7fb2c2cdda11c5859ce4111d0bb7f4b3dfd282ca8a613fcdfe80eca564c1a6c"
         },
         {
           "bytes": 5818,
@@ -405,9 +400,9 @@
           "sha256": "4fb2571973abcd6c78b7ceb6cda183cdf6d3a664b1eaa7005b8445e0b4fc71b4"
         },
         {
-          "bytes": 18916,
+          "bytes": 19589,
           "path": "app/src/components/explorer/ExplorerMap.tsx",
-          "sha256": "9b867d08c1c2db2c7bafbcc80b348125dfe064a10d4cd56c346316a0f6080afd"
+          "sha256": "624b36df906b44fa496cae01d110f04eef190c0fd4c1fa75b001542762cb2782"
         },
         {
           "bytes": 9153,
@@ -420,14 +415,24 @@
           "sha256": "e86f3a29aeaff5dab8d24b5c88792e8175a0d9b6479735c85291662548bc0b8b"
         },
         {
-          "bytes": 23740,
+          "bytes": 24223,
           "path": "app/src/components/explorer/ExplorerWorkspace.tsx",
-          "sha256": "496b09b0d4eff5787357038e2631d675b87d44a4c7648d31fe80ae06d6a62ca6"
+          "sha256": "a2581208232a1c37ccae41387e5c7b1538552ed112510b5553eb7244d12d1b21"
         },
         {
           "bytes": 5202,
           "path": "app/src/components/observed/PublishedWindowsPanel.tsx",
           "sha256": "744de7225a2b430822b7c207d77507c7d552acc0a9204f4824b160224844b002"
+        },
+        {
+          "bytes": 3507,
+          "path": "app/src/components/shell/destinations.ts",
+          "sha256": "acd76b1c66c5a23619940712d523220c4180089814aca21cb9841c5effb20f0f"
+        },
+        {
+          "bytes": 5268,
+          "path": "app/src/components/shell/nav-match.ts",
+          "sha256": "8cff35ac39f00c7eb50071340ec611c5b0ed84f3868f84b12bdf68f90064fcfd"
         },
         {
           "bytes": 22160,
@@ -543,6 +548,11 @@
           "bytes": 1220,
           "path": "app/src/constants/data-urls.ts",
           "sha256": "1bf90653e2afcfb889ac0ea63303a1ff46d79746c1bbffc667dcbc48a354abdd"
+        },
+        {
+          "bytes": 7101,
+          "path": "app/src/constants/palette.ts",
+          "sha256": "9268cc2c40ecfe44d816617e78f1b07da939120d34d6e826842f8b5d9a204b97"
         },
         {
           "bytes": 1889,
@@ -680,9 +690,9 @@
           "sha256": "9fe62f4ec063674024c89bb37799c1a7330c44e3123db35476ae6834c789d9e1"
         },
         {
-          "bytes": 17389,
+          "bytes": 17065,
           "path": "app/src/utils/geo-projection.ts",
-          "sha256": "e7a71d2a129c722c8e4edea7973b307dc1c4f21d12371fdfc632c8198a5477e0"
+          "sha256": "efaa82ad73b8787e95b44040bae94f7db3d9b41cbffe258a7750b07143feb1b6"
         },
         {
           "bytes": 2660,
@@ -1160,9 +1170,9 @@
           "sha256": "ad4d2e6ec72ac623df554b20ea976bf2e2b4ab24400898c6c7ea2cfcc2554b5c"
         },
         {
-          "bytes": 1485,
+          "bytes": 2606,
           "path": "scripts/99_cleanup.py",
-          "sha256": "a2928414c042e6c6dd5c27f60776c403027391c1f7bc2bfe44a999ccd96357a3"
+          "sha256": "e6caced2411ba58f5d18eca45d625d0303e93a14b3a1cb5cd2745c532641363b"
         },
         {
           "bytes": 73203,
@@ -1195,9 +1205,9 @@
           "sha256": "fb6a32c275490b3404fec9b50af82a1d14c1dab5dec509b75c6afb79ec12b8a8"
         },
         {
-          "bytes": 19682,
+          "bytes": 21367,
           "path": "src/egg_n_bacon_housing/adapters/datagovsg.py",
-          "sha256": "6a5013392d1ed74d124f852aa25aeb769a36e0e7e876cfd9b663d7c0bd4e93d9"
+          "sha256": "936b3a4637f79e31753aac05244ea70e1ec4287af88890cb2e1d7f85a584a302"
         },
         {
           "bytes": 665,
@@ -1205,14 +1215,14 @@
           "sha256": "1146480833baf7bb0fe6468d42e4a6e979e874adad941e807ec804c995acd0a5"
         },
         {
-          "bytes": 9874,
+          "bytes": 10252,
           "path": "src/egg_n_bacon_housing/adapters/onemap.py",
-          "sha256": "2bf30cd91e0bd1342c095841b8b9a26ebf88397daa41d5db05878f11b9c495a1"
+          "sha256": "9f3e4de5f28dd5bf970771099eb36c6b3c79b27ee165b8b33f0f37d71521f2f3"
         },
         {
-          "bytes": 8292,
+          "bytes": 8470,
           "path": "src/egg_n_bacon_housing/adapters/ura.py",
-          "sha256": "b1ae2db4b5ef330e68f2e2d9c2248f303fb642510c947b3c8e8e9dff8867d8bb"
+          "sha256": "2406370a2db6c91704258c6822872c1f45dd6cd6f6f582d75c01278867c975b6"
         },
         {
           "bytes": 443,
@@ -1260,14 +1270,14 @@
           "sha256": "426e0a9796e6810bd5e5d57575dff93a4f9f5941971ce713c48f1e7aad26e86a"
         },
         {
-          "bytes": 25547,
+          "bytes": 26155,
           "path": "src/egg_n_bacon_housing/components/ingestion/geojson.py",
-          "sha256": "9faa053ca0d760ea2b0aee07a858b7039a00c9228e25ec1e4488aefc0e8dcce3"
+          "sha256": "3efc978eccdb24f8953e046b9a9c35ba4b955dcf251851d70ce72f97e433538d"
         },
         {
-          "bytes": 15115,
+          "bytes": 15847,
           "path": "src/egg_n_bacon_housing/components/ingestion/macro.py",
-          "sha256": "59a2ec75271b9e511fd57463d4922ba6f1519cd2dfe6ad23fbc356d33df09262"
+          "sha256": "27d63cf2df3931e214d3d2a778f55ea30e3396ce95d3e4790b71d0e8a97f1f3c"
         },
         {
           "bytes": 11322,
@@ -1290,9 +1300,9 @@
           "sha256": "4fbbce5092bf99f87d41ab562b460f964160101c2d7efacfbf56e814e206a514"
         },
         {
-          "bytes": 12314,
+          "bytes": 12512,
           "path": "src/egg_n_bacon_housing/pipeline.py",
-          "sha256": "b51c9a6ec68d5f3f7e9e6f04d696fd234319422dfe3e13ff4152c0832d44d320"
+          "sha256": "d2c899034af0ccb85b74fe3edd3ac703dad016e84b4396759cfd2685f5fb746e"
         },
         {
           "bytes": 263,
@@ -1320,14 +1330,14 @@
           "sha256": "ed29dbc69c4a10d2bed9e7142f935f9d9f6890623b08e298c38585e3ad7bd873"
         },
         {
-          "bytes": 18834,
+          "bytes": 20273,
           "path": "src/egg_n_bacon_housing/utils/bronze.py",
-          "sha256": "97f0000f20dfb62c8f413d9b758c133d417751ec34f42118daaf69acea1808fe"
+          "sha256": "3a3df85e42bf404cd421e51df99c71ac0116dda0f245fa4e8f1b61b4dbf5fb0e"
         },
         {
-          "bytes": 10316,
+          "bytes": 11526,
           "path": "src/egg_n_bacon_housing/utils/cache.py",
-          "sha256": "9486b4c0dbfd08726ef0bc4bc673af13db4fb57eecc1c61250292b7b43d34807"
+          "sha256": "94d593ec5fae842f168ce710e8fe7df16959fe16ce26217f3ef76295e088e211"
         },
         {
           "bytes": 3453,
@@ -1358,6 +1368,11 @@
           "bytes": 21178,
           "path": "src/egg_n_bacon_housing/utils/geocoding.py",
           "sha256": "bc762a63d362769cfee05c1906df843958162913c37ceadac5d39fc1563cd3dd"
+        },
+        {
+          "bytes": 4975,
+          "path": "src/egg_n_bacon_housing/utils/hamilton_cache.py",
+          "sha256": "ff2b6547e7dc6f54aff7fe7f0df9cbfd2ef64762449dd99bdc4721d01330fb80"
         },
         {
           "bytes": 9848,
@@ -1420,7 +1435,7 @@
           "sha256": "e56cb1b0fb61ce1dca93022a21c50ac29e6b9e4e3edea15e251b3141f5f7367a"
         }
       ],
-      "scannedFilesManifestSha256": "7ba7728affd71f8619795200bad480c02dc2253f6bc31f29628321f2fc2a72e9",
+      "scannedFilesManifestSha256": "e7f9284694ffe4676b107f6184b32ab5628e3a781400c7e417bf0f00f31146fb",
       "suffixes": [
         ".md",
         ".py",

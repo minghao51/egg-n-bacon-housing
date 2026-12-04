@@ -1,12 +1,10 @@
 {
   "note": "Per-file pyright error counts. The gate fails when a count rises, when a file grows its first error, when an unknown file appears, or when a count falls without this file being re-recorded. Regenerate with `uv run python scripts/tools/pyright_ratchet.py --write`.",
   "pyrightVersion": "1.1.414",
-  "filesAnalysed": 134,
-  "filesWithErrors": 25,
-  "totalErrors": 238,
+  "filesAnalysed": 136,
+  "filesWithErrors": 22,
+  "totalErrors": 218,
   "files": {
-    "src/egg_n_bacon_housing/components/ingestion/geojson.py": 4,
-    "src/egg_n_bacon_housing/components/ingestion/macro.py": 15,
     "src/egg_n_bacon_housing/components/metrics.py": 6,
     "src/egg_n_bacon_housing/utils/data_loader.py": 63,
     "src/egg_n_bacon_housing/utils/time_index.py": 1,
@@ -28,7 +26,6 @@
     "tests/test_property_based.py": 2,
     "tests/test_proximity.py": 16,
     "tests/test_school_features.py": 6,
-    "tests/test_ura.py": 1,
     "tests/test_validation_gateway.py": 1
   }
 }

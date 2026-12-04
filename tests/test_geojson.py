@@ -498,3 +498,67 @@ class TestCoordinateValidity:
         assert result.loc[0, "name"] == "NULL ISLAND"
         assert result.loc[0, "lat"] == 0
         assert result.loc[0, "lon"] == 0
+
+
+class TestGeojsonBoundaryFailures:
+    """Expected file/JSON failures are warned about, never silently ignored."""
+
+    def test_corrupt_mrt_geojson_warns_and_degrades(self, tmp_path, caplog):
+        geojson = _geojson_module()
+        path = tmp_path / "MRTStations.geojson"
+        path.write_text("{not json", encoding="utf-8")
+
+        with caplog.at_level(logging.WARNING, logger=_GEOJSON_LOGGER):
+            result = geojson._load_mrt_geojson(path)
+
+        assert result.empty
+        assert any("Unreadable MRT GeoJSON" in r.getMessage() for r in caplog.records)
+
+    def test_corrupt_legacy_lines_json_keeps_station_coordinates(self, tmp_path, caplog):
+        geojson = _geojson_module()
+        external = tmp_path / "external"
+        external.mkdir()
+        (external / "mrt_stations.json").write_text("{not json", encoding="utf-8")
+        (external / "MRTStations.geojson").write_text(
+            json.dumps(
+                {
+                    "features": [
+                        {
+                            "properties": {"NAME": "BISHAN"},
+                            "geometry": {"type": "Point", "coordinates": [103.84, 1.35]},
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        with caplog.at_level(logging.WARNING, logger=_GEOJSON_LOGGER):
+            result = geojson._mrt_stations_from_legacy_files(tmp_path)
+
+        assert result["name"].tolist() == ["BISHAN"]
+        assert any("Unreadable MRT station-lines JSON" in r.getMessage() for r in caplog.records)
+
+    def test_station_lines_write_failure_warns(self, tmp_path, caplog):
+        geojson = _geojson_module()
+        path = tmp_path / "external" / "mrt_stations.json"
+        path.parent.mkdir(parents=True)
+        path.mkdir()  # open(path, "w") raises IsADirectoryError
+
+        with caplog.at_level(logging.WARNING, logger=_GEOJSON_LOGGER):
+            geojson._write_station_lines_json(tmp_path, pd.DataFrame())
+
+        assert any(
+            "Could not refresh station->line mapping" in r.getMessage() for r in caplog.records
+        )
+
+    def test_station_lines_mkdir_failure_warns(self, tmp_path, caplog):
+        geojson = _geojson_module()
+        (tmp_path / "external").write_text("not a directory", encoding="utf-8")
+
+        with caplog.at_level(logging.WARNING, logger=_GEOJSON_LOGGER):
+            geojson._write_station_lines_json(tmp_path, pd.DataFrame())
+
+        assert any(
+            "Could not refresh station->line mapping" in r.getMessage() for r in caplog.records
+        )

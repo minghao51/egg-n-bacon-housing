@@ -761,7 +761,7 @@
         "src",
         "tests"
       ],
-      "scannedFileCount": 18020,
+      "scannedFileCount": 18028,
       "scannedFiles": [
         {
           "bytes": 6602,
@@ -884,11 +884,6 @@
           "sha256": "76979cc5fdc4e7fff27847147b70520f896c3f344d701f4ef702c252dd571d56"
         },
         {
-          "bytes": 1897,
-          "path": "app/src/components/DarkModeToggle.tsx",
-          "sha256": "7a281db6e9f09b38142ed610bea6d731b70a65b893075acae4bac66c1d4a18b4"
-        },
-        {
           "bytes": 732,
           "path": "app/src/components/MarkdownContent.tsx",
           "sha256": "86d832f35f153117c60b7c3821527095d41f9aa137e1af29914d0b0c128b6f71"
@@ -904,14 +899,14 @@
           "sha256": "fa462fec7fd8f222469779584266d342a5ead4f602a599cedc99e67553c94eb7"
         },
         {
-          "bytes": 17805,
+          "bytes": 13415,
           "path": "app/src/components/Sidebar.astro",
-          "sha256": "7c7959b14fd6724be1a2d85998ea20acbfe2345264521e91834fb6978063807e"
+          "sha256": "a41ab3b952a5dc25646ac86db14f504c8ef38e81a01d2c43ca4da05420f62577"
         },
         {
-          "bytes": 2752,
+          "bytes": 4784,
           "path": "app/src/components/TableOfContents.astro",
-          "sha256": "d578d2e68776356fb50dfed71b559e99f711e58aad9c1526bcc22992d3c398dc"
+          "sha256": "59d1d8149ca20d84ab459241da34270ef7459b6518027ab8a583176065184514"
         },
         {
           "bytes": 9484,
@@ -959,14 +954,14 @@
           "sha256": "9e9525dc29d4887dec9782b56f92d9e4795ec930f018abd1d2c188b11a305b5f"
         },
         {
-          "bytes": 2526,
+          "bytes": 2493,
           "path": "app/src/components/charts/ComparisonChart.tsx",
-          "sha256": "75359be93e24997211abae8e460f5d7386cc1eb36ec9d78723173ec151dcfd0b"
+          "sha256": "f038eb50b1b6585117cae50f0378e89ea0fb2fdadd6585f87e5f461778c4adf2"
         },
         {
-          "bytes": 5898,
+          "bytes": 7505,
           "path": "app/src/components/charts/InlineChartRenderer.tsx",
-          "sha256": "8efbbc352398fc43cc4978d77aa87723d2f4ae235cbd97c4d7f2ec575593e03c"
+          "sha256": "9ad4f59eea1b5d29d637c56f686ea88663a27611cee966fbd3bdb1485d97b04b"
         },
         {
           "bytes": 4564,
@@ -974,14 +969,14 @@
           "sha256": "8738f1506f5ad1edfcbb134b5f13df7b7485ec2b5dd826860038efcd14011a32"
         },
         {
-          "bytes": 2550,
+          "bytes": 2375,
           "path": "app/src/components/charts/StatisticalPlot.tsx",
-          "sha256": "94b95daf0d5ad8f53e33f1de5bf0a8140dc4b26bfdfff0fe61482a7bdca4b7bb"
+          "sha256": "a2db4eeaca12f1b3b5e16522f7642e318cc239b24bc61a1b030aa6a2f1c15538"
         },
         {
-          "bytes": 2076,
+          "bytes": 2043,
           "path": "app/src/components/charts/TimeSeriesChart.tsx",
-          "sha256": "d3e40a794485e5c661c5aa7021b2a8d0fd972d41a840df8017e0fd6bae81df9c"
+          "sha256": "cc38f92b3231a038f0aba65289c1578b9377b249095c515245ddb2b79fc4af30"
         },
         {
           "bytes": 1628,
@@ -989,9 +984,9 @@
           "sha256": "563b51e9fa17507629ea75659f86d5d7fa3a8cee465115a868e798340a9e1753"
         },
         {
-          "bytes": 29653,
+          "bytes": 29947,
           "path": "app/src/components/dashboard/MarketOverviewDashboard.tsx",
-          "sha256": "098dc03a2d2368b492c19fdc400fd5b4a9eec768f66fe630b06d61dc822f7ce7"
+          "sha256": "c906328e25d94a640284d9686645121b5229789658d9b2c92d4835281b7fd71f"
         },
         {
           "bytes": 2238,
@@ -999,19 +994,19 @@
           "sha256": "113d59b244578d8811d47ba2fdd03405f29601698841b5d1dba85314d92d3135"
         },
         {
-          "bytes": 34691,
+          "bytes": 35084,
           "path": "app/src/components/dashboard/PriceMap.tsx",
-          "sha256": "62357c4f7ce4a770d16a2a8a1e0a9f8e778fe81af3c0b6eefd9a18c58571f17c"
+          "sha256": "cb47be6e167860aa1e330953663128db214183eccf11568e79c63d7c6be227f7"
         },
         {
-          "bytes": 2330,
+          "bytes": 2427,
           "path": "app/src/components/dashboard/PriceTrendsChart.tsx",
-          "sha256": "353c2fe966ba53b138787975e22e533a6df76840321d67b0ee975bea9a71b4ad"
+          "sha256": "6fc2674f3e9bd27c1f14d753cad6239b654e21f8889f490007594fbabe6a45ed"
         },
         {
-          "bytes": 9145,
+          "bytes": 9143,
           "path": "app/src/components/dashboard/SegmentsAnalysis.tsx",
-          "sha256": "cacee4e971d257790fcde9a0cfd4c326a4c6d7bc3dc8933de7d3c43574c1487f"
+          "sha256": "831e76ca6586cf79fbf9654d5f409216bb4d906e6cd694fb5894f3a537edd832"
         },
         {
           "bytes": 5061,
@@ -1019,9 +1014,9 @@
           "sha256": "9b43b4b59f2046b2ae1c1296285eb16d1df6181b006a6e1c23ed12c1dc2923a5"
         },
         {
-          "bytes": 1777,
+          "bytes": 1927,
           "path": "app/src/components/dashboard/TransactionVolumeChart.tsx",
-          "sha256": "46b8ef986ae21d0aae622f5163ffe2f0b5536cec28bf063b128f0b2226cfd8fb"
+          "sha256": "32172971ffcb466812e14a60571582ed5db301ec278d15a3b74683f96267b86f"
         },
         {
           "bytes": 7662,
@@ -1034,14 +1029,14 @@
           "sha256": "faaf07ab746197f03e19ea5be274dff2fc1ca7ab7664d34f395313e5df70581c"
         },
         {
-          "bytes": 12851,
+          "bytes": 13147,
           "path": "app/src/components/dashboard/leaderboard/LeaderboardMap.tsx",
-          "sha256": "5cef8287e49f5af664a67085bb01af7bbe548c58db228555aeb8d8c6879d2f69"
+          "sha256": "e0c459c82fce1d214571ba2b9eb903b76b1ed88946762a32e93fb882967bdf14"
         },
         {
-          "bytes": 8054,
+          "bytes": 8908,
           "path": "app/src/components/dashboard/leaderboard/LeaderboardTable.tsx",
-          "sha256": "360d60b0e025f02701b24b79d150fe86bc2b00fe3b1bf7c0f0de021f6d446299"
+          "sha256": "9b4a7280bd480ac06545a861b8b3e7b93e334db9be60e73db171e4fda301b746"
         },
         {
           "bytes": 7333,
@@ -1134,14 +1129,14 @@
           "sha256": "624d57081975fabbe06c28f05f4d6040046920490ac10d11ff0b5fac3d286b4e"
         },
         {
-          "bytes": 8949,
+          "bytes": 9130,
           "path": "app/src/components/dashboard/segments/investigate/SegmentAreaMap.tsx",
-          "sha256": "02ab1200373f73a7e00edee415f835e31f4d2f97b4954f53fc2f8cd0a3df839c"
+          "sha256": "0335adee89c536b218d7a22494255f1137245a1a91a1f1a65831da8ef303ecf9"
         },
         {
-          "bytes": 4666,
+          "bytes": 5422,
           "path": "app/src/components/dashboard/segments/investigate/SegmentAreaTable.tsx",
-          "sha256": "77421092287b8c6d1a1e1ad63da3195e2d9a9f2b143391c2cc105715ba43be39"
+          "sha256": "d7fb2c2cdda11c5859ce4111d0bb7f4b3dfd282ca8a613fcdfe80eca564c1a6c"
         },
         {
           "bytes": 5818,
@@ -1174,9 +1169,9 @@
           "sha256": "4fb2571973abcd6c78b7ceb6cda183cdf6d3a664b1eaa7005b8445e0b4fc71b4"
         },
         {
-          "bytes": 18916,
+          "bytes": 19589,
           "path": "app/src/components/explorer/ExplorerMap.tsx",
-          "sha256": "9b867d08c1c2db2c7bafbcc80b348125dfe064a10d4cd56c346316a0f6080afd"
+          "sha256": "624b36df906b44fa496cae01d110f04eef190c0fd4c1fa75b001542762cb2782"
         },
         {
           "bytes": 9153,
@@ -1189,9 +1184,9 @@
           "sha256": "e86f3a29aeaff5dab8d24b5c88792e8175a0d9b6479735c85291662548bc0b8b"
         },
         {
-          "bytes": 23740,
+          "bytes": 24223,
           "path": "app/src/components/explorer/ExplorerWorkspace.tsx",
-          "sha256": "496b09b0d4eff5787357038e2631d675b87d44a4c7648d31fe80ae06d6a62ca6"
+          "sha256": "a2581208232a1c37ccae41387e5c7b1538552ed112510b5553eb7244d12d1b21"
         },
         {
           "bytes": 5202,
@@ -1199,14 +1194,39 @@
           "sha256": "744de7225a2b430822b7c207d77507c7d552acc0a9204f4824b160224844b002"
         },
         {
-          "bytes": 5607,
-          "path": "app/src/components/research-map/ResearchMapSurface.astro",
-          "sha256": "5feddcddb07d7f33e7b4b1b170fdbfd2243913bf4987b3661a63ba37e2636cb6"
+          "bytes": 9968,
+          "path": "app/src/components/overview/OverviewSurface.astro",
+          "sha256": "d85ad74bb30023707a2fa793332819db8d34fbf9264f6f065535a5921715c48d"
         },
         {
-          "bytes": 3468,
+          "bytes": 4852,
+          "path": "app/src/components/research-map/ResearchMapSurface.astro",
+          "sha256": "4fd9eaa45dc1ac94836dd82b949d6473ec7d337fbaaac4615fd32055e8ce8743"
+        },
+        {
+          "bytes": 3460,
           "path": "app/src/components/segments/SegmentsSurface.astro",
-          "sha256": "a31eb9f63b04307783c28a0bd3b172ed05565a9964fcb8c2b0a42098c10bb63b"
+          "sha256": "ff014774bf205f11958d82b99c60e4f2c358237f87ff6c7a705cdc0171a86b27"
+        },
+        {
+          "bytes": 4474,
+          "path": "app/src/components/shell/PrimaryNav.astro",
+          "sha256": "c6b81794d7ee1914a885e187880c83b6063bcf5ec9189830c93aac1a01438ebd"
+        },
+        {
+          "bytes": 2522,
+          "path": "app/src/components/shell/ResearchSubNav.astro",
+          "sha256": "744be3bbf9b922378d9ef6811a3a063f7d636d4107d5eda2ffc06062e1daf80c"
+        },
+        {
+          "bytes": 3507,
+          "path": "app/src/components/shell/destinations.ts",
+          "sha256": "acd76b1c66c5a23619940712d523220c4180089814aca21cb9841c5effb20f0f"
+        },
+        {
+          "bytes": 5268,
+          "path": "app/src/components/shell/nav-match.ts",
+          "sha256": "8cff35ac39f00c7eb50071340ec611c5b0ed84f3868f84b12bdf68f90064fcfd"
         },
         {
           "bytes": 22160,
@@ -1244,9 +1264,9 @@
           "sha256": "5f294f21358e3b9a8908d98410ca7c1185ada228921e459a7c6c4480442035d7"
         },
         {
-          "bytes": 6865,
+          "bytes": 6857,
           "path": "app/src/components/tools/ToolsSurface.astro",
-          "sha256": "038925efcf967e4f0eb85767e9cae41379ea1d24682b04f0615f1ee6d0f3d605"
+          "sha256": "e37e6c375cebf906ce9b779d6293965a6a4376fd660c89d76ced5cb8df1f303c"
         },
         {
           "bytes": 10006,
@@ -1329,6 +1349,11 @@
           "sha256": "1bf90653e2afcfb889ac0ea63303a1ff46d79746c1bbffc667dcbc48a354abdd"
         },
         {
+          "bytes": 7101,
+          "path": "app/src/constants/palette.ts",
+          "sha256": "9268cc2c40ecfe44d816617e78f1b07da939120d34d6e826842f8b5d9a204b97"
+        },
+        {
           "bytes": 1889,
           "path": "app/src/content.config.ts",
           "sha256": "76f0b76f1e77bc4c3e10a4423ded9ec35f5d66ba931dc5173a6785ff6d3796c4"
@@ -1384,59 +1409,59 @@
           "sha256": "b5ecb03bd7e42baedfb31bb8efd9ad483d3de9323305c0d3ae88b0bad39dbf01"
         },
         {
-          "bytes": 1285,
+          "bytes": 3395,
           "path": "app/src/layouts/Layout.astro",
-          "sha256": "4a531917541a42fcbfdbfa48eddc00ac79b6d77441cd67a1cf72eb391c6404c0"
+          "sha256": "c561e1ae8be981a5a400de619b646b0ee4187030e3248e86e37b38bf7a6b750d"
         },
         {
-          "bytes": 8718,
+          "bytes": 9459,
           "path": "app/src/pages/analytics/[slug].astro",
-          "sha256": "69b7278ab16018b8eb64acbdb3c94fac67b0bfa22a7294eb6042f58bf7bbbba5"
+          "sha256": "59294f386e85d4147388d37f8104d569513248ef48c59d7252dcad36e8eaa61b"
         },
         {
-          "bytes": 10875,
+          "bytes": 10867,
           "path": "app/src/pages/analytics/archive/[year]/[edition]/[slug].astro",
-          "sha256": "d125bbb2db04e58b817767617a162bfbaefc5251999fc736d4a7be109176f8c6"
+          "sha256": "63a89cf6cc348f0b7c2d4900c08e579566a98e37eab7454ed97f14025289920b"
         },
         {
-          "bytes": 7625,
+          "bytes": 6558,
           "path": "app/src/pages/analytics/index.astro",
-          "sha256": "19ff49e98535c2c3e4ae74b0f4968f68b33f3a205f02faea9a3c3673c120acd4"
+          "sha256": "3488e3cf700f4ab59113f87d06751da92e43a3d9d05ee656541950d4846c4a86"
         },
         {
-          "bytes": 5769,
+          "bytes": 5761,
           "path": "app/src/pages/analytics/personas/[persona].astro",
-          "sha256": "e857fb11fd2fcd54c4af5f7e0547bd75c1c865bf977a9a96c9535e18e53c1565"
+          "sha256": "4fb001a04dc5d569f05659c0ec2fa0e14c289525bc9328441d9a7bbaf6734f96"
         },
         {
-          "bytes": 18454,
+          "bytes": 18446,
           "path": "app/src/pages/areas/[slug].astro",
-          "sha256": "dffc29f474d49ab7945c2e5ac8d252a16fcd21767d51e9522b9b548f5b21c419"
+          "sha256": "2638e44db0e0cc9e9e8543518f4fe49b446e7a26c03e7f14f412bf46101c5754"
         },
         {
-          "bytes": 3400,
+          "bytes": 3392,
           "path": "app/src/pages/catalog/[layer].astro",
-          "sha256": "ca652b30c7ced5335a0d7b149a20a2c28c5f25cc6cd845a7d69d744618cddc99"
+          "sha256": "7dc4494e486791d46166f66260a992afa3277090a9ef175f9f05e9792f36f033"
         },
         {
-          "bytes": 8385,
+          "bytes": 8377,
           "path": "app/src/pages/catalog/[layer]/[...dataset].astro",
-          "sha256": "f707965937148b601e2c7fe41d3b1781a9fd63b5c108aa344f948000d746529e"
+          "sha256": "10b4bb87797b7766d7dd639b3b6f6402252e5d64bf0418a3f30e2929590f9622"
         },
         {
-          "bytes": 3775,
+          "bytes": 3767,
           "path": "app/src/pages/catalog/index.astro",
-          "sha256": "337290e7b796a93591956f034cd04532cb4741d036232631c7a7db67572c225e"
+          "sha256": "f1bbc80af5bf47f19de75decc8a7418ec05e944967b2d21a5e3fbc201992182c"
         },
         {
-          "bytes": 3857,
+          "bytes": 1333,
           "path": "app/src/pages/dashboard/index.astro",
-          "sha256": "329db8662489e4b6d5c3372f9d8a5d42184fcc053cb9f72e786ce929989b647c"
+          "sha256": "ca12f8382c23710df8e5dea8baf260b296e84ae5d6c6e39487f3aaf08fe62806"
         },
         {
-          "bytes": 3515,
+          "bytes": 3507,
           "path": "app/src/pages/dashboard/leaderboard.astro",
-          "sha256": "c3d66ed8049948a967464b141e8d5b57dc5366af76b9d2c4d674c6ded8c0b024"
+          "sha256": "87cdcd51ea8ed4e470096e31ef7be684cc7910b679327bf0fd2ce8f19f28eb0e"
         },
         {
           "bytes": 776,
@@ -1454,14 +1479,19 @@
           "sha256": "f8516864b0a42de178fefca7572e21021f1d5ceef8c61abdfb8d138b080979bc"
         },
         {
-          "bytes": 4309,
-          "path": "app/src/pages/explore.astro",
-          "sha256": "9ce656315839938549869af9a799ea2c197256e995a35dc44b514145db66e1af"
+          "bytes": 34709,
+          "path": "app/src/pages/data.astro",
+          "sha256": "bdb63bea02aad2906bd4953d6edf7fb5531d37e031b631f06d7a1e958eef658e"
         },
         {
-          "bytes": 9716,
+          "bytes": 4301,
+          "path": "app/src/pages/explore.astro",
+          "sha256": "39f552368be604b9faa3151571fdf15665c4195fd681d1a4a9bf3a64647cef36"
+        },
+        {
+          "bytes": 861,
           "path": "app/src/pages/index.astro",
-          "sha256": "248c3fa99ccb913448f77585e35ca5434fba58f4a7bd14fae28946931c07495b"
+          "sha256": "6228f81983e707b0cc6905c557ff66c7dc8f9a1b6aed0e82cbd998ca95fbe0f3"
         },
         {
           "bytes": 866,
@@ -1479,9 +1509,9 @@
           "sha256": "6ae25a494d06ba62b448317ddc1dbf4be0fe65ff052053734c82131c12e885a6"
         },
         {
-          "bytes": 3764,
+          "bytes": 3756,
           "path": "app/src/pages/research/trends.astro",
-          "sha256": "8124b0a853f6c016e1a0d215492caa4719fd2f57e778395096a0a5926e8d80a4"
+          "sha256": "9e04d90daefac0333ff662ef0ee545ab254c3705de9558b834cc1f6de1e32b00"
         },
         {
           "bytes": 9242,
@@ -1574,9 +1604,9 @@
           "sha256": "9fe62f4ec063674024c89bb37799c1a7330c44e3123db35476ae6834c789d9e1"
         },
         {
-          "bytes": 17389,
+          "bytes": 17065,
           "path": "app/src/utils/geo-projection.ts",
-          "sha256": "e7a71d2a129c722c8e4edea7973b307dc1c4f21d12371fdfc632c8198a5477e0"
+          "sha256": "efaa82ad73b8787e95b44040bae94f7db3d9b41cbffe258a7750b07143feb1b6"
         },
         {
           "bytes": 2660,
@@ -2424,9 +2454,9 @@
           "sha256": "ad4d2e6ec72ac623df554b20ea976bf2e2b4ab24400898c6c7ea2cfcc2554b5c"
         },
         {
-          "bytes": 1485,
+          "bytes": 2606,
           "path": "scripts/99_cleanup.py",
-          "sha256": "a2928414c042e6c6dd5c27f60776c403027391c1f7bc2bfe44a999ccd96357a3"
+          "sha256": "e6caced2411ba58f5d18eca45d625d0303e93a14b3a1cb5cd2745c532641363b"
         },
         {
           "bytes": 73203,
@@ -2459,9 +2489,9 @@
           "sha256": "fb6a32c275490b3404fec9b50af82a1d14c1dab5dec509b75c6afb79ec12b8a8"
         },
         {
-          "bytes": 19682,
+          "bytes": 21367,
           "path": "src/egg_n_bacon_housing/adapters/datagovsg.py",
-          "sha256": "6a5013392d1ed74d124f852aa25aeb769a36e0e7e876cfd9b663d7c0bd4e93d9"
+          "sha256": "936b3a4637f79e31753aac05244ea70e1ec4287af88890cb2e1d7f85a584a302"
         },
         {
           "bytes": 665,
@@ -2469,14 +2499,14 @@
           "sha256": "1146480833baf7bb0fe6468d42e4a6e979e874adad941e807ec804c995acd0a5"
         },
         {
-          "bytes": 9874,
+          "bytes": 10252,
           "path": "src/egg_n_bacon_housing/adapters/onemap.py",
-          "sha256": "2bf30cd91e0bd1342c095841b8b9a26ebf88397daa41d5db05878f11b9c495a1"
+          "sha256": "9f3e4de5f28dd5bf970771099eb36c6b3c79b27ee165b8b33f0f37d71521f2f3"
         },
         {
-          "bytes": 8292,
+          "bytes": 8470,
           "path": "src/egg_n_bacon_housing/adapters/ura.py",
-          "sha256": "b1ae2db4b5ef330e68f2e2d9c2248f303fb642510c947b3c8e8e9dff8867d8bb"
+          "sha256": "2406370a2db6c91704258c6822872c1f45dd6cd6f6f582d75c01278867c975b6"
         },
         {
           "bytes": 443,
@@ -2524,14 +2554,14 @@
           "sha256": "426e0a9796e6810bd5e5d57575dff93a4f9f5941971ce713c48f1e7aad26e86a"
         },
         {
-          "bytes": 25547,
+          "bytes": 26155,
           "path": "src/egg_n_bacon_housing/components/ingestion/geojson.py",
-          "sha256": "9faa053ca0d760ea2b0aee07a858b7039a00c9228e25ec1e4488aefc0e8dcce3"
+          "sha256": "3efc978eccdb24f8953e046b9a9c35ba4b955dcf251851d70ce72f97e433538d"
         },
         {
-          "bytes": 15115,
+          "bytes": 15847,
           "path": "src/egg_n_bacon_housing/components/ingestion/macro.py",
-          "sha256": "59a2ec75271b9e511fd57463d4922ba6f1519cd2dfe6ad23fbc356d33df09262"
+          "sha256": "27d63cf2df3931e214d3d2a778f55ea30e3396ce95d3e4790b71d0e8a97f1f3c"
         },
         {
           "bytes": 11322,
@@ -2554,9 +2584,9 @@
           "sha256": "4fbbce5092bf99f87d41ab562b460f964160101c2d7efacfbf56e814e206a514"
         },
         {
-          "bytes": 12314,
+          "bytes": 12512,
           "path": "src/egg_n_bacon_housing/pipeline.py",
-          "sha256": "b51c9a6ec68d5f3f7e9e6f04d696fd234319422dfe3e13ff4152c0832d44d320"
+          "sha256": "d2c899034af0ccb85b74fe3edd3ac703dad016e84b4396759cfd2685f5fb746e"
         },
         {
           "bytes": 263,
@@ -2584,14 +2614,14 @@
           "sha256": "ed29dbc69c4a10d2bed9e7142f935f9d9f6890623b08e298c38585e3ad7bd873"
         },
         {
-          "bytes": 18834,
+          "bytes": 20273,
           "path": "src/egg_n_bacon_housing/utils/bronze.py",
-          "sha256": "97f0000f20dfb62c8f413d9b758c133d417751ec34f42118daaf69acea1808fe"
+          "sha256": "3a3df85e42bf404cd421e51df99c71ac0116dda0f245fa4e8f1b61b4dbf5fb0e"
         },
         {
-          "bytes": 10316,
+          "bytes": 11526,
           "path": "src/egg_n_bacon_housing/utils/cache.py",
-          "sha256": "9486b4c0dbfd08726ef0bc4bc673af13db4fb57eecc1c61250292b7b43d34807"
+          "sha256": "94d593ec5fae842f168ce710e8fe7df16959fe16ce26217f3ef76295e088e211"
         },
         {
           "bytes": 3453,
@@ -2622,6 +2652,11 @@
           "bytes": 21178,
           "path": "src/egg_n_bacon_housing/utils/geocoding.py",
           "sha256": "bc762a63d362769cfee05c1906df843958162913c37ceadac5d39fc1563cd3dd"
+        },
+        {
+          "bytes": 4975,
+          "path": "src/egg_n_bacon_housing/utils/hamilton_cache.py",
+          "sha256": "ff2b6547e7dc6f54aff7fe7f0df9cbfd2ef64762449dd99bdc4721d01330fb80"
         },
         {
           "bytes": 9848,
@@ -2684,14 +2719,14 @@
           "sha256": "e56cb1b0fb61ce1dca93022a21c50ac29e6b9e4e3edea15e251b3141f5f7367a"
         },
         {
-          "bytes": 24151,
+          "bytes": 28206,
           "path": "tests/test_bronze.py",
-          "sha256": "6a682d197f322f01ced540809365e94579baaec666eadb28772a6d7cb19f94a3"
+          "sha256": "e4561784fdeb2251ada6fa34c43ccc6422c313a1ecf7e702332b7489dd2aae1e"
         },
         {
-          "bytes": 5528,
+          "bytes": 7686,
           "path": "tests/test_cache.py",
-          "sha256": "d9a210bae1bf2306ff8baf4f59d30d92c1d0df228854fcfe7e0101179d39467e"
+          "sha256": "c28da9b484b6d4e2f8ad98e572317c74a086e08712e6474e2dafae025358e04b"
         },
         {
           "bytes": 13499,
@@ -2744,9 +2779,9 @@
           "sha256": "1207b362f8c9c853f76942d55de2481a1add1b323ba5e69e308c61e2f58c9493"
         },
         {
-          "bytes": 38622,
+          "bytes": 43264,
           "path": "tests/test_datagovsg.py",
-          "sha256": "734fbcdc87fe9e61273f765730874387dae59d8100481cb5b4a86558a762d1d0"
+          "sha256": "e555be288de354bc60d92b7e68ace69aa02356fd44bef02f7524f9bbad09145a"
         },
         {
           "bytes": 7409,
@@ -2789,9 +2824,14 @@
           "sha256": "b36b5982b998aa7ca06bf689547f62ee93e8f44f04303dacf2f04c5f106bca58"
         },
         {
-          "bytes": 18953,
+          "bytes": 21533,
           "path": "tests/test_geojson.py",
-          "sha256": "b96ea440646599841a4c21d55e795cc41d6bbeb6bb378db114efcdca1a61381a"
+          "sha256": "61dc9ef712ead977e57f41b151b4022f286459f7821de5004d61bc4b6520a39e"
+        },
+        {
+          "bytes": 11497,
+          "path": "tests/test_hamilton_cache.py",
+          "sha256": "c714789f0c0dd3b53e96cd70c4c7cd9845059eab6d97ec3ab077fe832f59cdaa"
         },
         {
           "bytes": 10297,
@@ -2834,9 +2874,9 @@
           "sha256": "391f8d8bbbca1fbfb2f5a513efc95ed80cdd723ec963c93d46c7b43ca567ae7f"
         },
         {
-          "bytes": 8649,
+          "bytes": 9855,
           "path": "tests/test_macro.py",
-          "sha256": "fd40a15c8a74a423f392bc9fb9350494cc8baf9260eefb02a17cc3a7184a6084"
+          "sha256": "6dc3dd2384334805d08494878d7a3670bbb811ba071cbff1e4efa7da92f5cd8d"
         },
         {
           "bytes": 9154,
@@ -2859,9 +2899,9 @@
           "sha256": "2723b0f6acc0459b28893253d759581326d4c45f3ed29f5c67c75584187ff424"
         },
         {
-          "bytes": 14183,
+          "bytes": 14331,
           "path": "tests/test_pipeline.py",
-          "sha256": "bb5a23fc049e338157fd035f380c7fe3e45bb4339fe48aa804cfee4456af6e71"
+          "sha256": "1d85ba9daec5a39dd7809482e8291d2960b62070b97d0d36a5ef2e511e74ea04"
         },
         {
           "bytes": 12659,
@@ -2934,9 +2974,9 @@
           "sha256": "a3105a42bf57a10cafd5d344a3ad2cd9ff80a246b5b11bc4dd5f133aa1106e2f"
         },
         {
-          "bytes": 28374,
+          "bytes": 30230,
           "path": "tests/test_ura.py",
-          "sha256": "ed7c6f5a00c2540d761b2f4a0b5f8d08222a6fbda35b283013a911c4df285b10"
+          "sha256": "97e651f0121787db0dfa12f95ab2a7884ca82d347d1399f2ba8a3167c0171bf0"
         },
         {
           "bytes": 25077,
@@ -2959,7 +2999,7 @@
           "sha256": "d489c1c606c5850f2b355b14dc2ca4021ca0d08ae88ef00c423e9852ab5eace3"
         }
       ],
-      "scannedFilesReadCount": 439,
+      "scannedFilesReadCount": 447,
       "skipDirectories": [
         ".git",
         ".next",

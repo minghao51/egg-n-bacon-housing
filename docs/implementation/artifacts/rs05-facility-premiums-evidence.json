@@ -1477,13 +1477,13 @@
     "sportsgLayer": {
       "loaderCitations": [
         {
-          "line": 658,
+          "line": 670,
           "occurrences": 1,
           "path": "src/egg_n_bacon_housing/components/ingestion/geojson.py",
           "quote": "\"\"\"Load SportSG facility locations from bronze/external GeoJSON.\"\"\""
         },
         {
-          "line": 662,
+          "line": 674,
           "occurrences": 1,
           "path": "src/egg_n_bacon_housing/components/ingestion/geojson.py",
           "quote": "[\"Name\", \"NAME\", \"VENUE\"],"

@@ -16,6 +16,12 @@
 - **Step 3 state:** SEC-1, SEC-2 and CONC-1 are also implemented and reviewed: datagovsg pagination links are parser-validated against an exact-origin allowlist, URA token cache writes are 0o600 with a 0o700 directory, and datagovsg uses thread-local sessions. The reviewer's three Warnings (URL normalization, UUID in cache temp names, directory chmod for pre-existing dirs) were fixed and re-reviewed: all RESOLVED, no new Critical or Warning. The register describes the pre-fix state; a validator reading current source will see the fixes, not the original defects.
 - **Baseline diagnostics triage:** 25 findings in untouched `components/ingestion/macro.py` and `geojson.py` (pyright pandas-stub inference + ast-grep source-boundary patterns) were dispositioned as accepted baseline debt so they stop blocking turn checks; they are **hidden, not fixed**. `uv run python scripts/tools/pyright_ratchet.py` still reports 237 recorded errors / 25 files with no growth. A separate authorised change with ledger re-pins is required to remove them.
 
+## Owner decisions (2026-12-02)
+
+- **PERF-2 — option A:** keep published node outputs unchanged; stop embedding the full frame in `validate_*` cache payloads (store metadata/reference) and add retention for superseded `data_version`s. No data refresh in this change.
+- **Baseline pyright debt:** owner authorised a work order to fix the 25 triaged findings in `components/ingestion/macro.py` and `geojson.py`, including the evidence-ledger re-pins and edition registry hash updates that source edits require. Publication/sign-off follows the repository edition workflow; no published-data refresh was authorised.
+- **No forced refresh now:** do not wipe `data/cache/hamilton`, run a data refresh, or sync to R2. Retention pruning must not be exercised against live data without a separate instruction.
+
 ## Wave 1 — correctness, keyboard, reachable cost (start here)
 
 | ID | Sev | path:line | Fix | Done when / gate |

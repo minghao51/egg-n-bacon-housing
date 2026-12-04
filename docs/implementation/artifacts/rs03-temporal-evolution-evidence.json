@@ -60,7 +60,7 @@
       "features": 257,
       "hasOpeningDate": false,
       "ingestionFallback": {
-        "line": 517,
+        "line": 529,
         "path": "src/egg_n_bacon_housing/components/ingestion/geojson.py",
         "quote": "\"(MRTStations.geojson / mrt_stations.json, 2019 vintage) with %d \""
       },

@@ -6,7 +6,7 @@ import logging
 import math
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pandas as pd
 import requests
@@ -169,8 +169,12 @@ def _load_mrt_geojson(geojson_path: Path) -> pd.DataFrame:
     """Load MRT station centroids from GeoJSON."""
     # Station names are non-ASCII-capable (e.g. Chinese-name exports); the
     # default locale encoding would crash or mojibake them on some platforms.
-    with open(geojson_path, encoding="utf-8") as f:
-        data = json.load(f)
+    try:
+        with open(geojson_path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.warning("Unreadable MRT GeoJSON %s: %s", geojson_path.name, exc)
+        return pd.DataFrame()
 
     rows = []
     dropped_no_name = 0
@@ -296,7 +300,7 @@ def _station_lines_mapping(
     unknown_lines: set[str] = set()
     if codes.empty or not required.issubset(codes.columns):
         logger.warning("Station-codes table unusable — relying on the static line supplement")
-        codes = pd.DataFrame(columns=list(required))
+        codes = pd.DataFrame(columns=cast(Any, list(required)))
 
     reference = mrt_reference or MrtReferenceRepository(None)
     code_by_line_name = {
@@ -304,8 +308,8 @@ def _station_lines_mapping(
     }
 
     for _, rec in codes.iterrows():
-        station = _normalize_station_name(rec["mrt_station_english"])
-        line_code = code_by_line_name.get(_normalized_key(rec["mrt_line_english"]))
+        station = _normalize_station_name(cast(str, rec["mrt_station_english"]))
+        line_code = code_by_line_name.get(_normalized_key(cast(str, rec["mrt_line_english"])))
         if not station or not line_code:
             if station:
                 unknown_lines.add(str(rec["mrt_line_english"]))
@@ -351,7 +355,7 @@ def _warn_stations_without_lines(stations: pd.DataFrame) -> None:
         missing = stations
     if missing.empty:
         return
-    examples = ", ".join(missing["name"].astype(str).head(5).tolist())
+    examples = ", ".join(cast(pd.Series, missing["name"]).astype(str).head(5).tolist())
     logger.warning(
         "%d MRT station(s) have no line assignment (e.g. %s) — present in "
         "the station-exit dataset but missing from the station-codes table "
@@ -376,9 +380,13 @@ def _write_station_lines_json(
     if not station_lines:
         return
     path = bronze_dir / "external" / "mrt_stations.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(dict(sorted(station_lines.items())), f, indent=1)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(dict(sorted(station_lines.items())), f, indent=1)
+    except OSError as exc:
+        logger.warning("Could not refresh station->line mapping %s: %s", path, exc)
+        return
     logger.info("Refreshed station->line mapping: %s (%d stations)", path, len(station_lines))
 
 
@@ -425,19 +433,23 @@ def _mrt_stations_from_legacy_files(bronze_dir: Path) -> pd.DataFrame:
 
     lines_df = pd.DataFrame()
     if lines_path.exists():
-        with open(lines_path, encoding="utf-8") as f:
-            data = json.load(f)
-        if isinstance(data, dict):
-            rows = []
-            for station_name, lines in data.items():
-                if isinstance(lines, list):
-                    for line in lines:
-                        rows.append({"name": station_name, "line": line})
-                else:
-                    rows.append({"name": station_name, "line": lines})
-            lines_df = pd.DataFrame(rows)
-        elif isinstance(data, list):
-            lines_df = pd.DataFrame(data)
+        try:
+            with open(lines_path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, json.JSONDecodeError) as exc:
+            logger.warning("Unreadable MRT station-lines JSON %s: %s", lines_path.name, exc)
+        else:
+            if isinstance(data, dict):
+                rows = []
+                for station_name, lines in data.items():
+                    if isinstance(lines, list):
+                        for line in lines:
+                            rows.append({"name": station_name, "line": line})
+                    else:
+                        rows.append({"name": station_name, "line": lines})
+                lines_df = pd.DataFrame(rows)
+            elif isinstance(data, list):
+                lines_df = pd.DataFrame(data)
 
     geo_df = pd.DataFrame()
     if geojson_path.exists():

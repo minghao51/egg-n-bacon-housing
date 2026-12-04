@@ -11,7 +11,7 @@
 - **Prepared by:** `repo-agent/session-2026-11-15`.
 - **Machine-readable ledger:**
   [`artifacts/rs03-temporal-evolution-evidence.json`](artifacts/rs03-temporal-evolution-evidence.json)
-  — sha256 `1f0aef749b9f26b6f2f4a5f09cd472956080a413a11397c2160fd45759f71012`.
+  — sha256 `3df5f283b22f8f931927d39f1a9fa3d17ae96f5cf1f098050978db8031ca80b7`.
 - **Producer:** `scripts/tools/temporal_evolution_evidence.py`
   (`uv run python scripts/tools/temporal_evolution_evidence.py --check` re-measures from the
   checkout and fails on drift; run twice, byte-identical).
@@ -281,7 +281,7 @@ source acquisition, not a wording change.
 | Publication     | repo owner (≠ scientific reviewer)                       | the exact edition text to publish                                                                                                        | **pending**                                 |
 
 - **Ledger:** `docs/implementation/artifacts/rs03-temporal-evolution-evidence.json`
-- **Ledger sha256:** `1f0aef749b9f26b6f2f4a5f09cd472956080a413a11397c2160fd45759f71012`
+- **Ledger sha256:** `3df5f283b22f8f931927d39f1a9fa3d17ae96f5cf1f098050978db8031ca80b7`
 - **Reproduce:** `uv run python scripts/tools/temporal_evolution_evidence.py --check`
 
 Until all three attestations exist (D12), the refreshed edition stays `historical`/`draft` in

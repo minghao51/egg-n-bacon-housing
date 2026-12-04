@@ -10,6 +10,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 import pandas as pd
 import requests
@@ -109,34 +110,45 @@ def _transform_bank_rates(raw: pd.DataFrame) -> pd.DataFrame:
 
 
 def _transform_hdb_rpi(raw: pd.DataFrame) -> pd.DataFrame:
-    rpi = raw[["quarter", "index"]].copy()
+    rpi = cast(pd.DataFrame, raw[["quarter", "index"]].copy())
     rpi["index"] = pd.to_numeric(rpi["index"], errors="coerce")
-    rpi = rpi.dropna(subset=["index"])
-    rpi["quarter"] = _parse_datagov_quarter(rpi["quarter"])
-    rpi = rpi.dropna(subset=["quarter"]).sort_values("quarter").reset_index(drop=True)
-    return rpi.rename(columns={"index": "hdb_rpi"})
+    rpi = cast(pd.DataFrame, rpi.dropna(subset=["index"]))
+    rpi["quarter"] = _parse_datagov_quarter(cast(pd.Series, rpi["quarter"]))
+    rpi = cast(
+        pd.DataFrame, rpi.dropna(subset=["quarter"]).sort_values("quarter").reset_index(drop=True)
+    )
+    return cast(pd.DataFrame, rpi.rename(columns={"index": "hdb_rpi"}))
 
 
 def _transform_ura_ppi(raw: pd.DataFrame) -> pd.DataFrame:
-    ppi = raw[raw["property_type"].astype(str).str.strip() == "All Residential"].copy()
+    ppi = cast(
+        pd.DataFrame, raw[raw["property_type"].astype(str).str.strip() == "All Residential"].copy()
+    )
     ppi["index"] = pd.to_numeric(ppi["index"], errors="coerce")
-    ppi = ppi.dropna(subset=["index"])
-    ppi["quarter"] = _parse_datagov_quarter(ppi["quarter"])
-    ppi = ppi.dropna(subset=["quarter"]).sort_values("quarter").reset_index(drop=True)
-    return ppi[["quarter", "index"]].rename(columns={"index": "ura_ppi"})
+    ppi = cast(pd.DataFrame, ppi.dropna(subset=["index"]))
+    ppi["quarter"] = _parse_datagov_quarter(cast(pd.Series, ppi["quarter"]))
+    ppi = cast(
+        pd.DataFrame, ppi.dropna(subset=["quarter"]).sort_values("quarter").reset_index(drop=True)
+    )
+    return cast(pd.DataFrame, ppi[["quarter", "index"]]).rename(columns={"index": "ura_ppi"})
 
 
 def _transform_wage_growth(raw: pd.DataFrame) -> pd.DataFrame:
     label_col = _label_column(raw, "wage_growth")
     melted = raw.melt(id_vars=[label_col], var_name="year", value_name="wage_growth")
-    melted = melted[melted[label_col].astype(str).str.strip() == "Overall Economy"]
+    melted = cast(
+        pd.DataFrame, melted[melted[label_col].astype(str).str.strip() == "Overall Economy"]
+    )
     melted["wage_growth"] = pd.to_numeric(melted["wage_growth"], errors="coerce")
     melted["year"] = pd.to_numeric(melted["year"], errors="coerce")
-    melted = melted.dropna(subset=["year", "wage_growth"])
+    melted = cast(pd.DataFrame, melted.dropna(subset=["year", "wage_growth"]))
 
     quarterly_rows = []
     for _, row in melted.iterrows():
-        year = int(row["year"])
+        try:
+            year = int(row["year"])
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise DatasetFetchError(f"invalid wage-growth year {row['year']!r}: {exc}") from exc
         for q in range(1, 5):
             quarter_date = pd.Timestamp(year=year, month=q * 3, day=1) + pd.offsets.QuarterEnd(0)
             quarterly_rows.append({"quarter": quarter_date, "wage_growth": row["wage_growth"]})
@@ -252,7 +264,7 @@ def _melt_pivot_monthly(
     melted["date"] = pd.to_datetime(melted["period"], format="%Y%b", errors="coerce")
     melted[value_col] = pd.to_numeric(melted[value_col], errors="coerce")
     return (
-        melted[["date", value_col]]
+        cast(pd.DataFrame, melted[["date", value_col]])
         .dropna(subset=["date"])
         .sort_values("date")
         .reset_index(drop=True)
@@ -274,9 +286,9 @@ def _melt_pivot_quarterly(
     melted = df.melt(id_vars=[label_col], var_name="period", value_name=value_col)
     melted = melted[melted[label_col].astype(str).str.strip() == value_filter]
     melted[value_col] = pd.to_numeric(melted[value_col], errors="coerce")
-    melted["quarter"] = _parse_datagov_quarter(melted["period"])
+    melted["quarter"] = _parse_datagov_quarter(cast(pd.Series, melted["period"]))
     return (
-        melted[["quarter", value_col]]
+        cast(pd.DataFrame, melted[["quarter", value_col]])
         .dropna(subset=["quarter"])
         .sort_values("quarter")
         .reset_index(drop=True)
@@ -296,7 +308,10 @@ def _parse_datagov_quarter(series: pd.Series) -> pd.Series:
     parsed = pd.Series(pd.NaT, index=series.index, dtype="datetime64[ns]")
 
     def _quarter_end(year: int, quarter: int) -> pd.Timestamp:
-        return pd.Timestamp(year=year, month=quarter * 3, day=1) + pd.offsets.QuarterEnd(0)
+        end = pd.Timestamp(year=year, month=quarter * 3, day=1) + pd.offsets.QuarterEnd(0)
+        if not isinstance(end, pd.Timestamp):  # explicit narrowing: NaT is not a quarter-end
+            raise ValueError(f"quarter end for {year}Q{quarter} is NaT")
+        return end
 
     for idx, quarter_text in series_str.items():
         try:

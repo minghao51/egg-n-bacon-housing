@@ -263,43 +263,42 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
     assetsPinned: 0,
     preparedBy: "repo-agent/session-2026-11-15",
     editionSha256:
-      "d95beefc8386291ffa60c94db6c0d9a5b9f9b289e52cf9c6a74c5517d4b02b8d",
+      "91d636b8abc8e49fff706d753b810667f7bff703c8e9e65d75e75c87e0e63ada",
     evidenceArtifactPath:
       "docs/implementation/artifacts/rs03-temporal-evolution-evidence.json",
     signoffs: [
       {
         role: "source",
         name: "howt",
-        date: "2026-11-15",
+        date: "2026-12-02",
         artifactSha256:
-          "1f0aef749b9f26b6f2f4a5f09cd472956080a413a11397c2160fd45759f71012",
+          "3df5f283b22f8f931927d39f1a9fa3d17ae96f5cf1f098050978db8031ca80b7",
         statement:
-          "I attest that the measured ledger matches this checkout and accept the cutoff and dispositions it implies: 2026-10 as the last complete month, the measured HDB window coverage and composition, the condo pre-COVID window as source-missing, the single 2019-12-09 station vintage with no vintage per window, and the resulting withdrawal of the premium-evolution, clustering, trajectory and recovery-asymmetry claims.",
+          "Owner decision 2026-12-02: authorised the baseline-debt work order, including source fixes and evidence-ledger re-pins; no published-data refresh was authorised.",
         automated: false,
-        evidencePath:
-          "docs/implementation/2026-11-15-rs03-temporal-evolution-evidence.md",
+        evidencePath: "docs/implementation/2026-12-02-ledger-repin-review.md",
       },
       {
         role: "scientific",
         name: "openai-codex/gpt-6-luna (xhigh)",
-        date: "2026-11-15",
+        date: "2026-12-02",
         artifactSha256:
-          "1f0aef749b9f26b6f2f4a5f09cd472956080a413a11397c2160fd45759f71012",
+          "3df5f283b22f8f931927d39f1a9fa3d17ae96f5cf1f098050978db8031ca80b7",
         statement:
-          "I reviewed the edition text against this ledger hash: quantitative claims, feature lineage, cutoff bounding, absence semantics and legacy quotations were verified, and the six defects from two prior failed reviews are closed. I do not attest to source completeness beyond this checkout, causal interpretation, other editions, or later edits.",
+          "On 2026-12-02, I verified that the six ledger diffs contain only permitted citation, scan-manifest and bookkeeping changes; the six evidence packs and six editions change only ledger citations and recorded ledger hashes/byte counts. No coefficient, statistic, p-value, sample size, row count, cutoff, disposition or scientific claim changed in these diffs. The six canonical ledger hashes match the supplied values, and edition-registry.ts and sign-off records were not touched. This verifies the stated diffs and hashes, not the underlying scientific validity of the claims.",
         automated: true,
-        evidencePath: "docs/implementation/2026-11-15-rs03-editions-signoff.md",
+        evidencePath: "docs/implementation/2026-12-02-ledger-repin-review.md",
       },
       {
         role: "publication",
         name: "howt",
-        date: "2026-11-15",
+        date: "2026-12-02",
         artifactSha256:
-          "1f0aef749b9f26b6f2f4a5f09cd472956080a413a11397c2160fd45759f71012",
+          "3df5f283b22f8f931927d39f1a9fa3d17ae96f5cf1f098050978db8031ca80b7",
         statement:
-          "I approve publication of this edition at the frozen text sha256 recorded here as its current, approved edition.",
+          "Owner decision 2026-12-02: publication of the six re-pinned editions is limited to ledger citation and hash bookkeeping; no data refresh or scientific claim change was authorised.",
         automated: false,
-        evidencePath: "docs/implementation/2026-11-15-rs03-editions-signoff.md",
+        evidencePath: "docs/implementation/2026-12-02-ledger-repin-review.md",
       },
     ],
     note: "RS03 comparable-window re-cut: HDB window coverage, composition and like-window medians plus a descriptive per-area-year baseline (floor n = 30, aggregates bounded at the 2026-10 cutoff). Premium-evolution claims are withdrawn: the only dated MRT snapshot is a single 2019-12-09 legacy seed (no vintage per window), no dated school series exists, and the condo pre-COVID window is source-missing. Measured lineage: the shipped dist_to_nearest_mrt column reproduces exactly from the sha-pinned 188-row bronze station frame (20,000/20,000, zero deviation) and not from the seed (0/20,000).",
@@ -367,43 +366,42 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
     assetsPinned: 0,
     preparedBy: "repo-agent/session-2026-11-17",
     editionSha256:
-      "8027e19e6d4cc8fd2402b7dd1691d1e5ab7eaf4baae547605914380fbe38f6ea",
+      "03d99905fd52efb604c54f3f2ea0e53153adec1e055165cf7f3ea1305d21b7d1",
     evidenceArtifactPath:
       "docs/implementation/artifacts/rs05-facility-premiums-evidence.json",
     signoffs: [
       {
         role: "source",
         name: "howt",
-        date: "2026-11-18",
+        date: "2026-12-02",
         artifactSha256:
-          "8bdc5b8465907bbbe98851841b4080caa4fb246b8ed8e61503d59bcedf348970",
+          "5d0584f752f5d24ca95c55fab698e1590afc7f0641ab096c837e8af141997e55",
         statement:
-          "I attest that the measured ledger matches this checkout and accept the cutoff and dispositions it implies: 2026-10 as the last complete month, the measured absence of the in-house facility layer and the withdrawal of every legacy facility claim that depends on it, the recovered project_name join with its bulk-label caveat, the between-project framing, and project-clustered uncertainty as the published measure.",
+          "Owner decision 2026-12-02: authorised the baseline-debt work order, including source fixes and evidence-ledger re-pins; no published-data refresh was authorised.",
         automated: false,
-        evidencePath:
-          "docs/implementation/2026-11-17-rs05-facility-premiums-evidence.md",
+        evidencePath: "docs/implementation/2026-12-02-ledger-repin-review.md",
       },
       {
         role: "scientific",
         name: "openai-codex/gpt-6-luna (xhigh)",
-        date: "2026-11-18",
+        date: "2026-12-02",
         artifactSha256:
-          "8bdc5b8465907bbbe98851841b4080caa4fb246b8ed8e61503d59bcedf348970",
+          "5d0584f752f5d24ca95c55fab698e1590afc7f0641ab096c837e8af141997e55",
         statement:
-          "I reviewed the edition text against this ledger hash: the absent facility layer and the withdrawals, the recovered join key, project-clustered standard errors with the mall/hawker non-distinguishability, the 97-column schema audit, absence semantics, legacy quotations and byte-reproducible re-measurement were verified. This attestation supersedes an earlier one because the ledger changed only in serialisation, with every measurement confirmed unchanged. I do not attest to the evidence pack's method beyond these checks, to source availability outside this checkout, other studies, or later edits.",
+          "On 2026-12-02, I verified that the six ledger diffs contain only permitted citation, scan-manifest and bookkeeping changes; the six evidence packs and six editions change only ledger citations and recorded ledger hashes/byte counts. No coefficient, statistic, p-value, sample size, row count, cutoff, disposition or scientific claim changed in these diffs. The six canonical ledger hashes match the supplied values, and edition-registry.ts and sign-off records were not touched. This verifies the stated diffs and hashes, not the underlying scientific validity of the claims.",
         automated: true,
-        evidencePath: "docs/implementation/2026-11-17-rs05-editions-signoff.md",
+        evidencePath: "docs/implementation/2026-12-02-ledger-repin-review.md",
       },
       {
         role: "publication",
         name: "howt",
-        date: "2026-11-18",
+        date: "2026-12-02",
         artifactSha256:
-          "8bdc5b8465907bbbe98851841b4080caa4fb246b8ed8e61503d59bcedf348970",
+          "5d0584f752f5d24ca95c55fab698e1590afc7f0641ab096c837e8af141997e55",
         statement:
-          "I approve publication of this edition at the frozen text sha256 recorded here as its current, approved edition.",
+          "Owner decision 2026-12-02: publication of the six re-pinned editions is limited to ledger citation and hash bookkeeping; no data refresh or scientific claim change was authorised.",
         automated: false,
-        evidencePath: "docs/implementation/2026-11-17-rs05-editions-signoff.md",
+        evidencePath: "docs/implementation/2026-12-02-ledger-repin-review.md",
       },
     ],
     note: "RS05 facility re-measurement: the legacy study's in-house facility layer (which development has which facility) is absent from this checkout — the four legacy-named sources measure absent (legacySourceAudit), the shipped dataset's only facility-like columns are external SportSG public-facility distances, and the only candidate join key (project_name) is fully populated (3,005 distinct projects, 0 empty) but has no counterparty layer to join to, so no facility prevalence, premium or combination is measurable and every legacy claim is withdrawn with that measured reason. What is measured: a one-way decomposition on the model sample showing 91.0638% of log condo price-psf variance lies between projects (2,413 projects, n = 234,479, 2021-01 -> 2026-10 at the 2026-10 cutoff) with the five external-access indicators 98.9-99.9% between-project — the quantified reason an unadjusted facility comparison is a comparison of projects — and one recorded descriptive OLS of log condo price-psf on five jointly-fitted distance<=1000m indicators with planning-area/year/floor-band/subtype/sale-type fixed effects and area/tenure controls (R2 = 0.7872; two standard-error batteries, HC1 and project-clustered CRVE with cluster = project_name, 2,413 clusters — the clustered battery is the published uncertainty: MRT within 1 km +7.1059% (clustered |t| = 3.82), SportSG facility -2.3628% (|t| = 2.16) and childcare -13.2448% (|t| = 2.82, on a 0.53% thin contrast with no effect interpretation) remain larger than twice their clustered SEs, while mall -1.7536% (|t| = 1.19) and hawker -0.1336% (|t| = 0.11) are NOT distinguishable from zero on this design; clustered SEs run 2.8x-16.6x the HC1 ones), labelled a between-project comparison: project identity is not conditioned on and the project-fixed-effects variant is recorded as not fitted. The specification is recorded, not pre-registered: no dated prior protocol exists, so specification search cannot be ruled out. Per-facility status is no-record (source absent) — not absent, not zero — for all nine legacy facilities and all five synergy-combination rows.",
@@ -579,44 +577,42 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
     assetsPinned: 0,
     preparedBy: "repo-agent/session-2026-11-20",
     editionSha256:
-      "c772a1643a1f968b07f06598c07787adc1032488a1862cded9ed723f1b368918",
+      "01762dcbd7242c44dcc5999138d875664d0ff602696f0e5af5b44279947f6f6f",
     evidenceArtifactPath:
       "docs/implementation/artifacts/rs06-lease-decay-evidence.json",
     signoffs: [
       {
         role: "source",
         name: "howt",
-        date: "2026-11-20",
+        date: "2026-12-02",
         artifactSha256:
-          "496b63b5e1a4d7fc8d2399e70d81f063203fd6777ed73f7801ac1839db78560e",
+          "e5071e8bb69537c2574b902f3edfa4e8ad75cad1494271ce540dbdaf603dc18b",
         statement:
-          "Recorded under the owner's blanket delegation of 2026-11-20 (D12), which dropped the per-study approval hop and expressly kept the scientific review: I attest that the measured ledger pins this study's checkout and accept the cutoff and the dispositions it implies. The session materialised this attestation; the owner accepted the hash without reading the ledger first, and the statement says so.",
+          "Owner decision 2026-12-02: authorised the baseline-debt work order, including source fixes and evidence-ledger re-pins; no published-data refresh was authorised.",
         automated: false,
-        evidencePath:
-          "docs/implementation/2026-11-20-rs06-lease-decay-editions-signoff.md",
+        evidencePath: "docs/implementation/2026-12-02-ledger-repin-review.md",
       },
       {
         role: "scientific",
-        name: "openai-codex/gpt-6-luna (high)",
-        date: "2026-11-24",
+        name: "openai-codex/gpt-6-luna (xhigh)",
+        date: "2026-12-02",
         artifactSha256:
-          "496b63b5e1a4d7fc8d2399e70d81f063203fd6777ed73f7801ac1839db78560e",
+          "e5071e8bb69537c2574b902f3edfa4e8ad75cad1494271ce540dbdaf603dc18b",
         statement:
-          "I reviewed the re-pinned evidence ledger at this hash after the 2026-11-24 remediation: every changed value is attributable to the disclosed scan-surface narrowing, a source or test file re-hashed by that remediation, or a sibling-ledger re-pin, and no coefficient, statistic, sample size, cutoff or disposition changed. I do not re-attest the edition text, other studies, or later edits.",
+          "On 2026-12-02, I verified that the six ledger diffs contain only permitted citation, scan-manifest and bookkeeping changes; the six evidence packs and six editions change only ledger citations and recorded ledger hashes/byte counts. No coefficient, statistic, p-value, sample size, row count, cutoff, disposition or scientific claim changed in these diffs. The six canonical ledger hashes match the supplied values, and edition-registry.ts and sign-off records were not touched. This verifies the stated diffs and hashes, not the underlying scientific validity of the claims.",
         automated: true,
-        evidencePath: "docs/implementation/2026-11-24-ledger-repin-review.md",
+        evidencePath: "docs/implementation/2026-12-02-ledger-repin-review.md",
       },
       {
         role: "publication",
         name: "howt",
-        date: "2026-11-20",
+        date: "2026-12-02",
         artifactSha256:
-          "496b63b5e1a4d7fc8d2399e70d81f063203fd6777ed73f7801ac1839db78560e",
+          "e5071e8bb69537c2574b902f3edfa4e8ad75cad1494271ce540dbdaf603dc18b",
         statement:
-          "I approve publication of this edition at the frozen text sha256 recorded here as its current edition; recorded under the same delegation.",
+          "Owner decision 2026-12-02: publication of the six re-pinned editions is limited to ledger citation and hash bookkeeping; no data refresh or scientific claim change was authorised.",
         automated: false,
-        evidencePath:
-          "docs/implementation/2026-11-20-rs06-lease-decay-editions-signoff.md",
+        evidencePath: "docs/implementation/2026-12-02-ledger-repin-review.md",
       },
     ],
     note: "RS06 lease-decay: the study's finding is a unit reconciliation, not a coefficient. Legacy claims disposed: 25 re-measured, 5 withdrawn, 6 not-reproducible.",
@@ -631,44 +627,42 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
     assetsPinned: 0,
     preparedBy: "repo-agent/session-2026-11-20",
     editionSha256:
-      "40a5004c51fa0670f4e4cc2c7d9cc178996632aad2446a7cf9bcc25af5a93a05",
+      "5a54ad3e59f9ea5d18b9d69aa32f0edc78a521a44404d8e3531723238b00f00a",
     evidenceArtifactPath:
       "docs/implementation/artifacts/rs07-mrt-impact-evidence.json",
     signoffs: [
       {
         role: "source",
         name: "howt",
-        date: "2026-11-20",
+        date: "2026-12-02",
         artifactSha256:
-          "bfb2c51800a65c622a402c130728efc0cebe1e84d0e36e6713223a96b9099e40",
+          "6279fd81d2772bdafe9cbbea1d1f61399b36d52ae2d7ff9bf98279952959eb67",
         statement:
-          "Recorded under the owner's blanket delegation of 2026-11-20 (D12), which dropped the per-study approval hop and expressly kept the scientific review: I attest that the measured ledger pins this study's checkout and accept the cutoff and the dispositions it implies. The session materialised this attestation; the owner accepted the hash without reading the ledger first, and the statement says so.",
+          "Owner decision 2026-12-02: authorised the baseline-debt work order, including source fixes and evidence-ledger re-pins; no published-data refresh was authorised.",
         automated: false,
-        evidencePath:
-          "docs/implementation/2026-11-20-rs07-mrt-impact-editions-signoff.md",
+        evidencePath: "docs/implementation/2026-12-02-ledger-repin-review.md",
       },
       {
         role: "scientific",
-        name: "openai-codex/gpt-6-luna (high)",
-        date: "2026-11-24",
+        name: "openai-codex/gpt-6-luna (xhigh)",
+        date: "2026-12-02",
         artifactSha256:
-          "bfb2c51800a65c622a402c130728efc0cebe1e84d0e36e6713223a96b9099e40",
+          "6279fd81d2772bdafe9cbbea1d1f61399b36d52ae2d7ff9bf98279952959eb67",
         statement:
-          "I reviewed the re-pinned evidence ledger at this hash after the 2026-11-24 remediation: every changed value is attributable to the disclosed scan-surface narrowing, a source or test file re-hashed by that remediation, or a sibling-ledger re-pin, and no coefficient, statistic, sample size, cutoff or disposition changed. I do not re-attest the edition text, other studies, or later edits.",
+          "On 2026-12-02, I verified that the six ledger diffs contain only permitted citation, scan-manifest and bookkeeping changes; the six evidence packs and six editions change only ledger citations and recorded ledger hashes/byte counts. No coefficient, statistic, p-value, sample size, row count, cutoff, disposition or scientific claim changed in these diffs. The six canonical ledger hashes match the supplied values, and edition-registry.ts and sign-off records were not touched. This verifies the stated diffs and hashes, not the underlying scientific validity of the claims.",
         automated: true,
-        evidencePath: "docs/implementation/2026-11-24-ledger-repin-review.md",
+        evidencePath: "docs/implementation/2026-12-02-ledger-repin-review.md",
       },
       {
         role: "publication",
         name: "howt",
-        date: "2026-11-20",
+        date: "2026-12-02",
         artifactSha256:
-          "bfb2c51800a65c622a402c130728efc0cebe1e84d0e36e6713223a96b9099e40",
+          "6279fd81d2772bdafe9cbbea1d1f61399b36d52ae2d7ff9bf98279952959eb67",
         statement:
-          "I approve publication of this edition at the frozen text sha256 recorded here as its current edition; recorded under the same delegation.",
+          "Owner decision 2026-12-02: publication of the six re-pinned editions is limited to ledger citation and hash bookkeeping; no data refresh or scientific claim change was authorised.",
         automated: false,
-        evidencePath:
-          "docs/implementation/2026-11-20-rs07-mrt-impact-editions-signoff.md",
+        evidencePath: "docs/implementation/2026-12-02-ledger-repin-review.md",
       },
     ],
     note: "RS07 mrt-impact: the study's finding is a stated response plus a withdrawn multiple. Legacy claims disposed: 1 re-measured, 8 withdrawn, 19 not-reproducible.",
@@ -684,44 +678,42 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
     assetsPinned: 0,
     preparedBy: "repo-agent/session-2026-11-20",
     editionSha256:
-      "5306546ca5ba30230823c5b8cac24bf1867381fcb032f43032ca49a0e322ad9d",
+      "e279c1c8b7d76ff409118e641b343c15ce36910ec95c4e0dc8bc0f35354d4606",
     evidenceArtifactPath:
       "docs/implementation/artifacts/rs08-school-quality-evidence.json",
     signoffs: [
       {
         role: "source",
         name: "howt",
-        date: "2026-11-20",
+        date: "2026-12-02",
         artifactSha256:
-          "1a02b6fa089d7d0f0f4767c173d4f476c38639d2123537fa231e71aa2b387e1d",
+          "db9ee4066a50fab6fe202c7aece02573ca42b954f42356c31f3591a09df292bf",
         statement:
-          "Recorded under the owner's blanket delegation of 2026-11-20 (D12), which dropped the per-study approval hop and expressly kept the scientific review: I attest that the measured ledger pins this study's checkout and accept the cutoff and the dispositions it implies. The session materialised this attestation; the owner accepted the hash without reading the ledger first, and the statement says so.",
+          "Owner decision 2026-12-02: authorised the baseline-debt work order, including source fixes and evidence-ledger re-pins; no published-data refresh was authorised.",
         automated: false,
-        evidencePath:
-          "docs/implementation/2026-11-20-rs08-school-quality-editions-signoff.md",
+        evidencePath: "docs/implementation/2026-12-02-ledger-repin-review.md",
       },
       {
         role: "scientific",
-        name: "openai-codex/gpt-6-luna (high)",
-        date: "2026-11-24",
+        name: "openai-codex/gpt-6-luna (xhigh)",
+        date: "2026-12-02",
         artifactSha256:
-          "1a02b6fa089d7d0f0f4767c173d4f476c38639d2123537fa231e71aa2b387e1d",
+          "db9ee4066a50fab6fe202c7aece02573ca42b954f42356c31f3591a09df292bf",
         statement:
-          "I reviewed the re-pinned evidence ledger at this hash after the 2026-11-24 remediation: every changed value is attributable to the disclosed scan-surface narrowing, a source or test file re-hashed by that remediation, or a sibling-ledger re-pin, and no coefficient, statistic, sample size, cutoff or disposition changed. I do not re-attest the edition text, other studies, or later edits.",
+          "On 2026-12-02, I verified that the six ledger diffs contain only permitted citation, scan-manifest and bookkeeping changes; the six evidence packs and six editions change only ledger citations and recorded ledger hashes/byte counts. No coefficient, statistic, p-value, sample size, row count, cutoff, disposition or scientific claim changed in these diffs. The six canonical ledger hashes match the supplied values, and edition-registry.ts and sign-off records were not touched. This verifies the stated diffs and hashes, not the underlying scientific validity of the claims.",
         automated: true,
-        evidencePath: "docs/implementation/2026-11-24-ledger-repin-review.md",
+        evidencePath: "docs/implementation/2026-12-02-ledger-repin-review.md",
       },
       {
         role: "publication",
         name: "howt",
-        date: "2026-11-20",
+        date: "2026-12-02",
         artifactSha256:
-          "1a02b6fa089d7d0f0f4767c173d4f476c38639d2123537fa231e71aa2b387e1d",
+          "db9ee4066a50fab6fe202c7aece02573ca42b954f42356c31f3591a09df292bf",
         statement:
-          "I approve publication of this edition at the frozen text sha256 recorded here as its current edition; recorded under the same delegation.",
+          "Owner decision 2026-12-02: publication of the six re-pinned editions is limited to ledger citation and hash bookkeeping; no data refresh or scientific claim change was authorised.",
         automated: false,
-        evidencePath:
-          "docs/implementation/2026-11-20-rs08-school-quality-editions-signoff.md",
+        evidencePath: "docs/implementation/2026-12-02-ledger-repin-review.md",
       },
     ],
     note: "RS08 school-quality: the study's finding is an identification audit that withdraws a causal claim. Legacy claims disposed: 3 re-measured, 4 withdrawn, 29 not-reproducible.",
@@ -790,44 +782,42 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
     assetsPinned: 1,
     preparedBy: "repo-agent/session-2026-11-20",
     editionSha256:
-      "81236f9abc1214424e6ef7a0ad1c0bed98300c0b6291ab167958a38f6cdea072",
+      "c826fb6d18328437cc5d0c04dd3c73cacda55b1c19eeae645af52ab5c5139dc9",
     evidenceArtifactPath:
       "docs/implementation/artifacts/rs12-spatial-hotspots-evidence.json",
     signoffs: [
       {
         role: "source",
         name: "howt",
-        date: "2026-11-20",
+        date: "2026-12-02",
         artifactSha256:
-          "8103ac7579050a1f70aea713a4d23b673738684f550d5ef6769436baebc18567",
+          "d9a07e520e75c766e8fe82d89974168c2bd1f739d86b18c3404d77ac6fe29a11",
         statement:
-          "Recorded under the owner's blanket delegation of 2026-11-20 (D12), which dropped the per-study approval hop and expressly kept the scientific review: I attest that the measured ledger pins this study's checkout and accept the cutoff and the dispositions it implies. The session materialised this attestation; the owner accepted the hash without reading the ledger first, and the statement says so.",
+          "Owner decision 2026-12-02: authorised the baseline-debt work order, including source fixes and evidence-ledger re-pins; no published-data refresh was authorised.",
         automated: false,
-        evidencePath:
-          "docs/implementation/2026-11-20-rs12-spatial-hotspots-editions-signoff.md",
+        evidencePath: "docs/implementation/2026-12-02-ledger-repin-review.md",
       },
       {
         role: "scientific",
-        name: "openai-codex/gpt-6-luna (high)",
-        date: "2026-11-24",
+        name: "openai-codex/gpt-6-luna (xhigh)",
+        date: "2026-12-02",
         artifactSha256:
-          "8103ac7579050a1f70aea713a4d23b673738684f550d5ef6769436baebc18567",
+          "d9a07e520e75c766e8fe82d89974168c2bd1f739d86b18c3404d77ac6fe29a11",
         statement:
-          "I reviewed the re-pinned evidence ledger at this hash after the 2026-11-24 remediation: every changed value is attributable to the disclosed scan-surface narrowing, a source or test file re-hashed by that remediation, or a sibling-ledger re-pin, and no coefficient, statistic, sample size, cutoff or disposition changed. I do not re-attest the edition text, other studies, or later edits.",
+          "On 2026-12-02, I verified that the six ledger diffs contain only permitted citation, scan-manifest and bookkeeping changes; the six evidence packs and six editions change only ledger citations and recorded ledger hashes/byte counts. No coefficient, statistic, p-value, sample size, row count, cutoff, disposition or scientific claim changed in these diffs. The six canonical ledger hashes match the supplied values, and edition-registry.ts and sign-off records were not touched. This verifies the stated diffs and hashes, not the underlying scientific validity of the claims.",
         automated: true,
-        evidencePath: "docs/implementation/2026-11-24-ledger-repin-review.md",
+        evidencePath: "docs/implementation/2026-12-02-ledger-repin-review.md",
       },
       {
         role: "publication",
         name: "howt",
-        date: "2026-11-20",
+        date: "2026-12-02",
         artifactSha256:
-          "8103ac7579050a1f70aea713a4d23b673738684f550d5ef6769436baebc18567",
+          "d9a07e520e75c766e8fe82d89974168c2bd1f739d86b18c3404d77ac6fe29a11",
         statement:
-          "I approve publication of this edition at the frozen text sha256 recorded here as its current edition; recorded under the same delegation.",
+          "Owner decision 2026-12-02: publication of the six re-pinned editions is limited to ledger citation and hash bookkeeping; no data refresh or scientific claim change was authorised.",
         automated: false,
-        evidencePath:
-          "docs/implementation/2026-11-20-rs12-spatial-hotspots-editions-signoff.md",
+        evidencePath: "docs/implementation/2026-12-02-ledger-repin-review.md",
       },
     ],
     note: "RS12 spatial-hotspots: the study's finding is a rerun on a population the checkout can actually join. Legacy claims disposed: 15 re-measured, 10 withdrawn, 15 not-reproducible.",

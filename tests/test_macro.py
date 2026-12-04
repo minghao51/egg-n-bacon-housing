@@ -205,3 +205,27 @@ class TestStrictQuarterParsing:
 
         assert result.empty
         assert list(result.columns) == ["quarter", "unemployment_rate"]
+
+
+class TestWageGrowthYearBoundary:
+    """The `int()` boundary must translate bad source years, not hide them."""
+
+    def test_non_finite_year_raises_dataset_fetch_error(self):
+        # pd.to_numeric('inf') is finite-check-free: it survives dropna and
+        # int(inf) raises OverflowError at the year-parsing boundary.
+        raw = pd.DataFrame([{"DataSeries": "Overall Economy", "inf": "4.5"}])
+
+        with pytest.raises(macro.DatasetFetchError, match="invalid wage-growth year"):
+            macro._transform_wage_growth(raw)
+
+    def test_source_worker_degrades_with_a_named_failure(self, tmp_path, monkeypatch):
+        raw = pd.DataFrame([{"DataSeries": "Overall Economy", "inf": "4.5"}])
+        monkeypatch.setattr(macro, "read_bronze_cache", lambda *a, **kw: None)
+        monkeypatch.setattr(macro.datagovsg, "fetch_datagovsg_dataset", lambda *a, **kw: raw)
+        source = next(s for s in macro._MACRO_SOURCES if s.key == "wage_growth")
+
+        frame, failure = macro._load_macro_source(tmp_path, tmp_path / "external", source)
+
+        assert frame.empty
+        assert failure is not None
+        assert failure.startswith("wage_growth: DatasetFetchError: invalid wage-growth year")
