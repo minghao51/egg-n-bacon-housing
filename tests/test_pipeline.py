@@ -10,6 +10,7 @@ import pytest
 
 from egg_n_bacon_housing.config import settings
 from egg_n_bacon_housing.utils.geocoding import InMemoryGeocoder
+from egg_n_bacon_housing.utils.hamilton_cache import VALIDATION_DICT_NODES
 from egg_n_bacon_housing.utils.layer_writer import SimpleWriter, TrackedWriter
 
 pytestmark = pytest.mark.integration
@@ -163,7 +164,7 @@ def test_persisted_vars_recompute_hack_is_gone():
 
 
 def test_cache_disables_materializers_and_recomputes_nothing(monkeypatch, tmp_path):
-    """Computing nodes are cacheable; only their materializer companions are not."""
+    """Materializers and validation dict generators are not cached; extractors are."""
     pipeline = _get_pipeline_module()
     monkeypatch.setattr(settings.pipeline, "use_caching", True)
 
@@ -171,6 +172,7 @@ def test_cache_disables_materializers_and_recomputes_nothing(monkeypatch, tmp_pa
 
     assert dr.cache is not None
     assert set(pipeline._MATERIALIZER_MAP.values()).issubset(set(dr.cache._disable))
+    assert set(VALIDATION_DICT_NODES).issubset(set(dr.cache._disable))
     assert not dr.cache._recompute
 
 

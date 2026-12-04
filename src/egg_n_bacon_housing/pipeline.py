@@ -27,6 +27,7 @@ from egg_n_bacon_housing.utils.cache import CacheManager
 from egg_n_bacon_housing.utils.cache_fingerprints import register_cache_fingerprints
 from egg_n_bacon_housing.utils.data_loader import SpatialReferenceRepository
 from egg_n_bacon_housing.utils.geocoding import Geocoder, build_default_geocoder
+from egg_n_bacon_housing.utils.hamilton_cache import VALIDATION_DICT_NODES
 from egg_n_bacon_housing.utils.layer_writer import build_writer
 from egg_n_bacon_housing.utils.mrt_line_mapping import MrtReferenceRepository
 from egg_n_bacon_housing.utils.output_registry import (
@@ -203,7 +204,12 @@ def build_pipeline(
         builder = builder.with_cache(
             path=str(cache_path),
             disable=tuple(
-                (*_MATERIALIZER_MAP.values(), *_QUARANTINE_MAP.values(), *_INGEST_CACHE_DISABLED)
+                (
+                    *_MATERIALIZER_MAP.values(),
+                    *_QUARANTINE_MAP.values(),
+                    *_INGEST_CACHE_DISABLED,
+                    *VALIDATION_DICT_NODES,
+                )
             ),
         )
 
