@@ -5,6 +5,7 @@ All transport is mocked — no test here talks to the live URA API.
 
 import importlib
 import json
+import stat
 import time
 from email.utils import formatdate
 from unittest.mock import MagicMock, patch
@@ -81,9 +82,11 @@ class TestFetchUraToken:
             with pytest.raises(URAAuthError, match="Invalid Access Key"):
                 ura.fetch_ura_token(ACCESS_KEY, use_cache=False)
 
-    def test_cached_path_uses_cached_call(self):
+    def test_cached_path_uses_cached_call(self, tmp_path):
+        cache = importlib.import_module("egg_n_bacon_housing.utils.cache")
+        manager = cache.CacheManager(tmp_path)
         with patch.object(ura, "cached_call", return_value=TOKEN) as mock_cache:
-            assert ura.fetch_ura_token(ACCESS_KEY, use_cache=True, cache_manager=object()) == TOKEN
+            assert ura.fetch_ura_token(ACCESS_KEY, use_cache=True, cache_manager=manager) == TOKEN
         mock_cache.assert_called_once()
         assert mock_cache.call_args.kwargs["duration_hours"] == ura._TOKEN_CACHE_HOURS
 
@@ -266,6 +269,40 @@ class TestFetchAllResiTransactions:
         assert [r["batch"] for r in second] == ["1", "2", "3", "4"]
         assert rejected == ["1"]  # run 1 rejected once; run 2 had no auth failure
         assert token_calls == [ACCESS_KEY]  # token fetched once, then cache-served
+
+    def test_refreshed_token_cache_file_is_owner_only(self, tmp_path):
+        """SEC-2: the refreshed bearer token must land on disk with mode 0o600."""
+        cache = importlib.import_module("egg_n_bacon_housing.utils.cache")
+        manager = cache.CacheManager(tmp_path, use_caching=True)
+        manager.set(ura._token_cache_id(ACCESS_KEY), "stale-token")
+
+        def handler(url, headers, params):
+            if "insertNewToken" in url:
+                return _response({"Status": "Success", "Result": "fresh-token"})
+            if headers.get("Token") == "stale-token":
+                return _response({"Status": "Error", "Message": "Invalid token"})
+            return self._ok(params["batch"])
+
+        with _mock_session_get(handler):
+            ura.fetch_all_resi_transactions(ACCESS_KEY, cache_manager=manager)
+
+        cache_key = manager._get_cache_key(ura._token_cache_id(ACCESS_KEY))
+        token_path = tmp_path / f"{cache_key}.json"
+        assert stat.S_IMODE(token_path.stat().st_mode) == 0o600
+
+    def test_cached_token_file_is_owner_only(self, tmp_path):
+        """SEC-2: a token cached on a normal cache miss is a secret too."""
+        cache = importlib.import_module("egg_n_bacon_housing.utils.cache")
+        manager = cache.CacheManager(tmp_path, use_caching=True)
+
+        with _mock_session_get(
+            lambda url, headers, params: _response({"Status": "Success", "Result": TOKEN})
+        ):
+            assert ura.fetch_ura_token(ACCESS_KEY, cache_manager=manager) == TOKEN
+
+        cache_key = manager._get_cache_key(ura._token_cache_id(ACCESS_KEY))
+        token_path = tmp_path / f"{cache_key}.json"
+        assert stat.S_IMODE(token_path.stat().st_mode) == 0o600
 
     def test_forced_no_cache_run_does_not_write_token_back(self, tmp_path):
         """use_cache=False bypasses the cache entirely — not even a refreshed

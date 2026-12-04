@@ -1,6 +1,7 @@
 """Contract tests for adapters/datagovsg.py retry behavior."""
 
 import importlib
+import threading
 from unittest.mock import MagicMock, patch
 
 import pandas as pd
@@ -218,6 +219,93 @@ class TestDatagovMultiPagePagination:
             requested_urls[1] == "https://data.gov.sg/api/action/datastore_search"
             "?resource_id=d_rel&offset=2"
         )
+
+    @pytest.mark.parametrize(
+        "next_url",
+        [
+            "https://evil.example/collect?secret=1",
+            "http://data.gov.sg/api/action/datastore_search?offset=2",
+            "//evil.example/api/action/datastore_search?offset=2",
+            "https://data.gov.sg@evil.example/api/action/datastore_search?offset=2",
+            # Backslashes are normalized into separators by requests, so a
+            # relative link carrying one must never be resolved/followed.
+            "/\\evil.example/api/action/datastore_search?offset=2",
+            "\\evil.example\\api\\action\\datastore_search?offset=2",
+            "https://data.gov.sg\\@evil.example/api/action/datastore_search?offset=2",
+            # Look-alike authorities: trailing dot, explicit default port,
+            # case variant, and user-info on an otherwise valid host.
+            "https://data.gov.sg./api/action/datastore_search?offset=2",
+            "https://data.gov.sg:443/api/action/datastore_search?offset=2",
+            "https://DATA.GOV.SG/api/action/datastore_search?offset=2",
+            "https://evil.example@data.gov.sg/api/action/datastore_search?offset=2",
+        ],
+    )
+    def test_off_origin_next_link_is_never_requested(self, monkeypatch, next_url):
+        """SEC-1: a response-controlled off-origin next URL must never be fetched."""
+        datagov = _get_datagov_module()
+        requested_urls = []
+
+        def fake_get(url, timeout=60):
+            requested_urls.append(url)
+            response = MagicMock()
+            response.status_code = 200
+            response.raise_for_status.return_value = None
+            response.json.return_value = {
+                "result": {
+                    "records": [{"id": 1}],
+                    "_links": {"next": next_url},
+                    "total": 2,
+                }
+            }
+            return response
+
+        monkeypatch.setattr(requests.Session, "get", MagicMock(side_effect=fake_get))
+        monkeypatch.setattr(datagov.time, "sleep", lambda *_: None)
+
+        with pytest.raises(DatasetFetchError, match="Refusing data.gov.sg pagination link"):
+            datagov.fetch_datagovsg_dataset(
+                "https://data.gov.sg/api/action/datastore_search?resource_id=",
+                "d_evil",
+                use_cache=False,
+            )
+
+        assert len(requested_urls) == 1  # only the original page was requested
+
+    def test_absolute_same_origin_next_link_is_followed(self, monkeypatch):
+        """An absolute next link on the exact data.gov.sg https origin stays valid."""
+        datagov = _get_datagov_module()
+        requested_urls = []
+        next_url = "https://data.gov.sg/api/action/datastore_search?resource_id=d_abs&offset=2"
+
+        def fake_get(url, timeout=60):
+            requested_urls.append(url)
+            response = MagicMock()
+            response.status_code = 200
+            response.raise_for_status.return_value = None
+            response.json.return_value = (
+                {
+                    "result": {
+                        "records": [{"id": 1}],
+                        "_links": {"next": next_url},
+                        "total": 2,
+                    }
+                }
+                if len(requested_urls) == 1
+                else {"result": {"records": [{"id": 2}], "_links": {}, "total": 2}}
+            )
+            return response
+
+        monkeypatch.setattr(requests.Session, "get", MagicMock(side_effect=fake_get))
+        monkeypatch.setattr(datagov.time, "sleep", lambda *_: None)
+
+        result = datagov.fetch_datagovsg_dataset(
+            "https://data.gov.sg/api/action/datastore_search?resource_id=",
+            "d_abs",
+            use_cache=False,
+        )
+
+        assert list(result["id"]) == [1, 2]
+        assert requested_urls[1] == next_url
 
     def test_rate_limit_429_retries_with_retry_after(self, monkeypatch):
         """Should retry on 429 and respect Retry-After header."""
@@ -1013,3 +1101,26 @@ class TestPaginationCompleteness:
 
         assert "fetched 0" in str(excinfo.value)
         assert "advertised 4" in str(excinfo.value)
+
+
+class TestThreadLocalSessions:
+    """CONC-1: concurrent macro workers must not share a requests.Session."""
+
+    def test_two_threads_get_distinct_sessions(self):
+        datagov = _get_datagov_module()
+        sessions: list[requests.Session] = []
+
+        def capture():
+            sessions.append(datagov._get_session())
+
+        threads = [threading.Thread(target=capture) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert len(sessions) == 2
+        assert all(isinstance(session, requests.Session) for session in sessions)
+        assert sessions[0] is not sessions[1]
+        # Each thread reuses its own session across calls.
+        assert datagov._get_session() is datagov._get_session()

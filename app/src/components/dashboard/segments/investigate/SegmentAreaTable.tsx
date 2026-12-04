@@ -99,7 +99,20 @@ export default function SegmentAreaTable({
                   onClick={() => onRowClick(row.areaKey)}
                 >
                   <td className="px-3 py-3 font-medium text-foreground">
-                    {row.planningArea}
+                    {/* A real control, so selecting an area is keyboard-operable.
+                        It stops propagation because the row's pointer handler
+                        must not fire a second selection for the same click. */}
+                    <button
+                      type="button"
+                      className="rounded text-left underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onRowClick(row.areaKey);
+                      }}
+                    >
+                      <span className="sr-only">Select </span>
+                      {row.planningArea}
+                    </button>
                   </td>
                   <td className="px-3 py-3 text-muted-foreground">
                     {row.region}

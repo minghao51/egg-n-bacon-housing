@@ -3,6 +3,7 @@
 import json
 import logging
 import re
+import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -179,6 +180,30 @@ class TestTargetedRefresh:
         assert not hamilton_cache.exists()
         assert api_entry.exists()
 
+    def test_failing_hamilton_cache_cleanup_does_not_abort_refresh(
+        self, tmp_path, caplog, monkeypatch
+    ):
+        settings = Settings(data_path=str(tmp_path))
+        bronze_dir = settings.bronze_dir
+        bronze_dir.mkdir(parents=True)
+        target = bronze_dir / "raw_demo.parquet"
+        target.touch()
+        hamilton_cache = settings.data_dir / "cache" / "hamilton"
+        hamilton_cache.mkdir(parents=True)
+
+        def fail_rmtree(_path: Path) -> None:
+            raise OSError("permission denied")
+
+        monkeypatch.setattr("egg_n_bacon_housing.utils.bronze.shutil.rmtree", fail_rmtree)
+
+        with caplog.at_level(logging.WARNING, logger="egg_n_bacon_housing.utils.bronze"):
+            removed = refresh_bronze(settings, "raw_demo")
+
+        assert removed == [target]
+        assert not target.exists()
+        assert hamilton_cache.exists()
+        assert "Could not clear Hamilton DAG cache" in caplog.text
+
 
 def _read_manifest(bronze_dir: Path) -> dict:
     return json.loads((bronze_dir / MANIFEST_FILENAME).read_text(encoding="utf-8"))
@@ -268,6 +293,83 @@ class TestBronzeCacheHelpers:
 
         write_bronze_cache(tmp_path, pd.DataFrame([{"a": 1}]), "raw_demo", "datagov_api")
 
+        assert list(tmp_path.rglob("*.tmp")) == []
+
+
+class TestConcurrentBronzeWrites:
+    """Overlapping writers of one bronze key must not share a temp path.
+
+    ``_MANIFEST_LOCK`` is process-local, so ``main.py`` and
+    ``scripts/40_refresh_rolling.py`` (or two threads) can write the same
+    bronze key at once. A fixed ``<name>.tmp`` let the second writer consume
+    the first writer's temp file, so one of the two ``os.replace`` calls
+    published a truncated parquet or failed outright.
+    """
+
+    def test_atomic_tmp_path_is_unique_per_writer(self, tmp_path):
+        from egg_n_bacon_housing.utils.bronze import _atomic_tmp_path
+
+        target = tmp_path / "raw_demo.parquet"
+        names: list[str] = []
+        lock = threading.Lock()
+
+        def record() -> None:
+            path = _atomic_tmp_path(target)
+            with lock:
+                names.append(path.name)
+
+        threads = [threading.Thread(target=record) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+
+        assert len(names) == 8
+        assert len(set(names)) == 8  # no shared temp path
+        assert all(name.startswith("raw_demo.parquet.") and name.endswith(".tmp") for name in names)
+        assert all((tmp_path / name).parent == tmp_path for name in names)
+
+    def test_two_writers_same_key_cannot_collide(self, tmp_path, monkeypatch):
+        from egg_n_bacon_housing.utils.bronze import read_bronze_cache, write_bronze_cache
+
+        tmp_paths: list[Path] = []
+        tmp_paths_lock = threading.Lock()
+        both_inside_write = threading.Barrier(2, timeout=30)
+        real_to_parquet = pd.DataFrame.to_parquet
+
+        def overlapping_to_parquet(self, path, *args, **kwargs):
+            # Hold both writers inside their write so a shared temp path would
+            # be observable before either publishes it.
+            with tmp_paths_lock:
+                tmp_paths.append(Path(path))
+            both_inside_write.wait()
+            return real_to_parquet(self, path, *args, **kwargs)
+
+        monkeypatch.setattr(pd.DataFrame, "to_parquet", overlapping_to_parquet)
+
+        errors: list[BaseException] = []
+
+        def write(value: int) -> None:
+            try:
+                write_bronze_cache(
+                    tmp_path, pd.DataFrame([{"a": value}]), "raw_demo", "datagov_api"
+                )
+            except BaseException as exc:
+                # Collected, not swallowed: asserted empty below.
+                errors.append(exc)
+
+        threads = [threading.Thread(target=write, args=(value,)) for value in (1, 2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=30)
+
+        assert errors == []
+        assert len(tmp_paths) == 2
+        assert len(set(tmp_paths)) == 2  # two distinct temp files, not one shared
+        cached = read_bronze_cache(tmp_path, "raw_demo")
+        assert cached is not None
+        assert len(cached) == 1  # a complete parquet, from one of the two writers
         assert list(tmp_path.rglob("*.tmp")) == []
 
 

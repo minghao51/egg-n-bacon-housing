@@ -18,7 +18,8 @@ Two responsibilities:
 - Shared bronze cache I/O (``read_bronze_cache`` / ``write_bronze_cache``):
   the single choke point every ingestion node uses for its parquet cache.
   Writes are empty-guarded (an empty or partial source response must never
-  replace a valid cache), atomic (tmp + os.replace), and manifest-integrated.
+  replace a valid cache), atomic (unique tmp + os.replace), and
+  manifest-integrated.
 """
 
 import fnmatch
@@ -27,6 +28,7 @@ import logging
 import os
 import shutil
 import threading
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -122,15 +124,17 @@ def record_bronze_fetch(bronze_dir: Path, name: str, source: str, rows: int) -> 
             "rows": rows,
         }
         path = bronze_dir / MANIFEST_FILENAME
+        tmp_path = _atomic_tmp_path(path)
         try:
             bronze_dir.mkdir(parents=True, exist_ok=True)
-            tmp_path = path.with_name(f"{MANIFEST_FILENAME}.tmp")
             with open(tmp_path, "w", encoding="utf-8") as f:
                 json.dump(manifest, f, indent=2, sort_keys=True)
                 f.write("\n")
             os.replace(tmp_path, path)
         except OSError as exc:
             logger.warning("Could not update bronze manifest %s: %s", path, exc)
+        finally:
+            _unlink_best_effort(tmp_path)
 
 
 def manifest_age_days(bronze_dir: Path, name: str) -> float | None:
@@ -286,11 +290,39 @@ def write_bronze_cache(
         return False
     cache_path = _bronze_cache_path(bronze_dir, name, subdir)
     cache_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = cache_path.with_name(f"{cache_path.name}.tmp")
-    df.to_parquet(tmp_path, index=False)
-    os.replace(tmp_path, cache_path)
+    tmp_path = _atomic_tmp_path(cache_path)
+    try:
+        df.to_parquet(tmp_path, index=False)
+        os.replace(tmp_path, cache_path)
+    finally:
+        _unlink_best_effort(tmp_path)
     record_bronze_fetch(bronze_dir, name, source, len(df) if rows is None else rows)
     return True
+
+
+def _atomic_tmp_path(path: Path) -> Path:
+    """Return a unique ``.tmp`` sibling for an atomic write of ``path``.
+
+    ``_MANIFEST_LOCK`` only serialises threads inside one process; overlapping
+    processes (``main.py`` and ``scripts/40_refresh_rolling.py``) can target
+    the same bronze key, so a fixed ``<name>.tmp`` let them interleave writes
+    into a single temp file (truncated publish, or a second ``os.replace``
+    failing because the first already consumed it). The name carries pid +
+    thread id + a random component, matching ``utils/cache.py`` and
+    ``utils/layer_writer.py``; the ``.tmp`` ending is kept so leftovers stay
+    recognisable (and sweepable) as temp files.
+    """
+    return path.with_name(
+        f"{path.name}.{os.getpid()}-{threading.get_ident()}-{uuid.uuid4().hex}.tmp"
+    )
+
+
+def _unlink_best_effort(path: Path) -> None:
+    """Remove a temp/orphan file without failing the caller over cleanup."""
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as exc:
+        logger.debug("Could not remove temp file %s: %s", path, exc)
 
 
 def _load_manifest(bronze_dir: Path) -> dict[str, dict]:
@@ -418,8 +450,16 @@ def refresh_bronze(settings: Settings, pattern: str) -> list[Path]:
     removed = clear_bronze(settings.bronze_dir, pattern=pattern)
     hamilton_cache = settings.data_dir / "cache" / "hamilton"
     if hamilton_cache.exists():
-        shutil.rmtree(hamilton_cache)
-        logger.info("Cleared Hamilton DAG cache: %s", hamilton_cache)
+        try:
+            shutil.rmtree(hamilton_cache)
+        except OSError as exc:
+            logger.warning(
+                "Could not clear Hamilton DAG cache %s; continuing invalidation: %s",
+                hamilton_cache,
+                exc,
+            )
+        else:
+            logger.info("Cleared Hamilton DAG cache: %s", hamilton_cache)
     return removed
 
 

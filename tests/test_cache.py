@@ -2,6 +2,7 @@
 
 import errno
 import os
+import stat
 import threading
 import time
 from pathlib import Path
@@ -136,6 +137,71 @@ def test_concurrent_writers_of_same_key_do_not_collide(tmp_path, caplog):
     assert not [record for record in caplog.records if record.levelname == "WARNING"]
     assert not list(tmp_path.glob("*.tmp"))
     assert len(pd.read_parquet(next(tmp_path.glob("*.parquet")))) == 10
+
+
+def test_reentrant_atomic_writes_use_distinct_tmp_files(tmp_path):
+    """Nested same-thread writes to one key must not share a temp file."""
+    manager = CacheManager(tmp_path)
+    path = tmp_path / "nested.json"
+    staged_paths: list[Path] = []
+
+    def inner_write(staged: Path) -> None:
+        staged_paths.append(staged)
+        staged.write_text("inner")
+
+    def outer_write(staged: Path) -> None:
+        staged_paths.append(staged)
+        staged.write_text("outer")
+        manager._atomic_write(path, inner_write)
+
+    manager._atomic_write(path, outer_write)
+
+    assert len(staged_paths) == 2
+    assert staged_paths[0] != staged_paths[1]
+    assert path.read_text() == "outer"
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_atomic_write_cleans_tmp_on_base_exception(tmp_path):
+    """A BaseException mid-write must not leave a temp orphan or partial entry."""
+    manager = CacheManager(tmp_path)
+    path = tmp_path / "interrupted.json"
+
+    def interrupted_write(staged: Path) -> None:
+        staged.write_text("partial")
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        manager._atomic_write(path, interrupted_write)
+
+    assert not list(tmp_path.glob("*.tmp"))
+    assert not path.exists()
+
+
+def test_secret_write_tightens_preexisting_cache_dir(tmp_path):
+    """A secret write must restrict an already-existing cache dir to 0o700."""
+    cache_dir = tmp_path / "existing"
+    cache_dir.mkdir(mode=0o755)
+    cache_dir.chmod(0o755)
+    manager = CacheManager(cache_dir)
+
+    manager.set("token", "secret", mode=0o600)
+
+    assert stat.S_IMODE(cache_dir.stat().st_mode) == 0o700
+    key = manager._get_cache_key("token")
+    assert stat.S_IMODE((cache_dir / f"{key}.json").stat().st_mode) == 0o600
+
+
+def test_ordinary_write_leaves_existing_cache_dir_mode_unchanged(tmp_path):
+    """Non-secret writes must not chmod a pre-existing cache dir."""
+    cache_dir = tmp_path / "existing"
+    cache_dir.mkdir(mode=0o755)
+    cache_dir.chmod(0o755)
+    manager = CacheManager(cache_dir)
+
+    manager.set("plain", {"ok": True})
+
+    assert stat.S_IMODE(cache_dir.stat().st_mode) == 0o755
 
 
 def test_clear_all_sweeps_atomic_write_tmp_orphans(tmp_path):

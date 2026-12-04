@@ -21,6 +21,7 @@ import json
 import logging
 import os
 import threading
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -42,6 +43,7 @@ class CacheManager:
     use_caching: bool = True
     cache_duration_hours: int = 24
     _configuration_locked: bool = field(default=False, init=False, repr=False)
+    _owns_cache_dir: bool = field(default=False, init=False, repr=False)
 
     def __setattr__(self, name: str, value: Any) -> None:
         if name in {
@@ -61,6 +63,7 @@ class CacheManager:
             cache_duration_hours: Default cache validity duration.
         """
         if self.use_caching:
+            self._owns_cache_dir = not self.cache_dir.exists()
             self.cache_dir.mkdir(parents=True, exist_ok=True)
         self._configuration_locked = True
 
@@ -141,16 +144,28 @@ class CacheManager:
             logger.warning("Failed to load cache: %s", e)
             return _CACHE_MISS
 
-    def set(self, identifier: str, value: Any) -> None:
+    def set(self, identifier: str, value: Any, *, mode: int | None = None) -> None:
         """Store a value in cache.
 
         Writes are atomic (temp file + ``os.replace``) so a crash mid-write can
         never leave a truncated entry that reads as a permanent miss. The
         sibling-format path for the same key is removed to prevent a stale
         json/parquet shadowing the fresh entry.
+
+        Args:
+            mode: Optional POSIX permission bits for the written file (e.g.
+                ``0o600`` for secrets). Secret writes tighten the cache
+                directory to ``0o700`` even if it already existed, so the
+                token file is not listable by other users.
         """
         if not self.use_caching:
             return
+
+        if mode is not None:
+            try:
+                self.cache_dir.chmod(0o700)
+            except OSError as exc:
+                logger.debug("Could not restrict cache directory permissions: %s", exc)
 
         cache_key = self._get_cache_key(identifier)
         cache_paths = self._cache_paths(cache_key)
@@ -159,7 +174,9 @@ class CacheManager:
 
         try:
             if hasattr(value, "to_parquet") and callable(value.to_parquet):
-                self._atomic_write(parquet_path, lambda p: value.to_parquet(p, index=False))
+                self._atomic_write(
+                    parquet_path, lambda p: value.to_parquet(p, index=False), mode=mode
+                )
                 self._unlink_best_effort(json_path)
             else:
 
@@ -167,23 +184,30 @@ class CacheManager:
                     with open(path, "w", encoding="utf-8") as f:
                         json.dump(value, f)
 
-                self._atomic_write(json_path, _write_json)
+                self._atomic_write(json_path, _write_json, mode=mode)
                 self._unlink_best_effort(parquet_path)
             logger.info("Cached: %s...", identifier[:100])
         except (OSError, TypeError, ValueError) as e:
             logger.warning("Failed to cache value: %s", e)
 
     @staticmethod
-    def _atomic_write(path: Path, write: Callable[[Path], None]) -> None:
+    def _atomic_write(path: Path, write: Callable[[Path], None], mode: int | None = None) -> None:
         """Write through a ``.tmp`` sibling, then atomically replace ``path``.
 
-        The tmp name is unique per process/thread so concurrent writers of the
-        same key cannot consume each other's temp file before the atomic
-        ``os.replace`` (last writer wins, readers never see partial content).
+        The tmp name carries pid + thread id + a uuid so reentrant and
+        concurrent writers of the same key cannot consume each other's temp
+        file before the atomic ``os.replace`` (last writer wins, readers never
+        see partial content).
+        ``mode`` is applied to the temp file before the replace, so the staged
+        contents are never briefly world-readable.
         """
-        tmp_path = path.with_name(f"{path.name}.{os.getpid()}-{threading.get_ident()}.tmp")
+        tmp_path = path.with_name(
+            f"{path.name}.{os.getpid()}-{threading.get_ident()}-{uuid.uuid4().hex}.tmp"
+        )
         try:
             write(tmp_path)
+            if mode is not None:
+                os.chmod(tmp_path, mode)
             os.replace(tmp_path, path)
         except BaseException:
             CacheManager._unlink_best_effort(tmp_path)
@@ -194,13 +218,15 @@ class CacheManager:
         identifier: str,
         func: Callable,
         duration_hours: int | None = None,
+        *,
+        mode: int | None = None,
     ) -> Any:
         """Execute ``func`` on a cache miss using this manager."""
         cached_value = self.get(identifier, duration_hours)
         if cached_value is not _CACHE_MISS:
             return cached_value
         result = func()
-        self.set(identifier, result)
+        self.set(identifier, result, mode=mode)
         return result
 
     def clear(self, identifier: str | None = None) -> None:
@@ -253,6 +279,7 @@ def cached_call(
     duration_hours: int | None = None,
     *,
     cache_manager: CacheManager,
+    mode: int | None = None,
 ) -> Any:
     """Execute a function with the explicitly injected cache manager.
 
@@ -262,8 +289,9 @@ def cached_call(
             (e.g. ``"datagovsg:v2:{dataset_id}"``).
         func: Function to execute if cache miss
         duration_hours: Cache duration (defaults to manager's configured value)
+        mode: Optional POSIX file permission bits for sensitive results.
 
     Returns:
         Function result (from cache or freshly computed)
     """
-    return cache_manager.cached_call(identifier, func, duration_hours)
+    return cache_manager.cached_call(identifier, func, duration_hours, mode=mode)

@@ -11,7 +11,9 @@ data.gov.sg is Singapore's official open data portal.
 import json
 import logging
 import re
+import threading
 import time
+from urllib.parse import urljoin, urlsplit
 
 import pandas as pd
 import requests
@@ -43,6 +45,8 @@ _DATAGOVSG_API_OPEN_BASE = "https://api-open.data.gov.sg/v1/public/api/datasets"
 
 _DEFAULT_PAGE_SIZE = 2000
 _MIN_PAGE_SIZE = 250
+_DATAGOVSG_HOST = "data.gov.sg"
+_DATAGOVSG_ORIGIN = f"https://{_DATAGOVSG_HOST}"
 
 
 _OFFSET_PATTERN = re.compile(r"[?&]offset=(\d+)")
@@ -52,6 +56,35 @@ def _parse_offset(request_url: str) -> int | None:
     """Page offset carried by a datastore_search URL, or ``None`` when absent."""
     match = _OFFSET_PATTERN.search(request_url)
     return int(match.group(1)) if match else None
+
+
+def _resolve_next_url(next_url: str, dataset_id: str) -> str:
+    """Resolve a response-supplied ``_links.next`` without leaving data.gov.sg.
+
+    The API normally returns a path, but the value is response-controlled, so
+    it is resolved against the data.gov.sg origin and the *resulting* URL is
+    validated: only the exact https origin may be followed. Backslashes
+    (normalized into separators by ``requests``), whitespace/control
+    characters, user-info credentials, ports and look-alike hosts are all
+    rejected instead of being handed to ``requests``.
+    """
+
+    def _reject() -> DatasetFetchError:
+        return DatasetFetchError(
+            f"Refusing data.gov.sg pagination link for {dataset_id}: expected a path or "
+            f"an absolute {_DATAGOVSG_ORIGIN} URL, got {next_url!r}"
+        )
+
+    if "\\" in next_url or any(
+        char.isspace() or ord(char) < 0x20 or ord(char) == 0x7F for char in next_url
+    ):
+        raise _reject()
+
+    resolved = urljoin(f"{_DATAGOVSG_ORIGIN}/", next_url)
+    parsed = urlsplit(resolved)
+    if parsed.scheme != "https" or parsed.netloc != _DATAGOVSG_HOST:
+        raise _reject()
+    return resolved
 
 
 def _validate_page_envelope(payload: object, dataset_id: str, request_url: str) -> dict:
@@ -107,9 +140,20 @@ def resource_url(resource_id: str) -> str:
     return f"{DATAGOVSG_BASE_URL}?resource_id={resource_id}"
 
 
-# Module-level session shared by all request paths: datagovsg nodes are
-# single-threaded, so one session reuses TLS connections across paginated calls.
-_SESSION = requests.Session()
+# Per-thread sessions: the macro ingestion stage fans dataset fetches out to a
+# ThreadPoolExecutor, and a shared requests.Session is not thread-safe. Sessions
+# are created lazily per thread and live for the thread's lifetime to reuse TLS
+# connections (as in adapters/onemap.py).
+_thread_local = threading.local()
+
+
+def _get_session() -> requests.Session:
+    """Return this thread's requests.Session, creating it on first use."""
+    session = getattr(_thread_local, "session", None)
+    if session is None:
+        session = requests.Session()
+        _thread_local.session = session
+    return session
 
 
 @retry(
@@ -127,7 +171,7 @@ def _initiate_download(dataset_id: str) -> None:
     """Kick off a dataset download job, retrying transient failures only
     (429/5xx/network via the shared `_http` policy; `Retry-After` on 429s is
     honored and capped at `MAX_RETRY_AFTER_WAIT`; permanent 4xx fail fast)."""
-    response = _SESSION.get(
+    response = _get_session().get(
         f"{_DATAGOVSG_API_OPEN_BASE}/{dataset_id}/initiate-download",
         params={"geometry": "true"},
         timeout=30,
@@ -171,7 +215,7 @@ def fetch_datagovsg_geojson(
         url: str | None = None
         for attempt in range(1, poll_attempts + 1):
             try:
-                poll = _SESSION.get(
+                poll = _get_session().get(
                     f"{_DATAGOVSG_API_OPEN_BASE}/{dataset_id}/poll-download",
                     timeout=30,
                 )
@@ -191,7 +235,7 @@ def fetch_datagovsg_geojson(
             )
 
         try:
-            blob = _SESSION.get(url, timeout=120)
+            blob = _get_session().get(url, timeout=120)
             blob.raise_for_status()
             return blob.json()
         except (RequestException, ValueError) as exc:
@@ -285,7 +329,7 @@ def fetch_datagovsg_dataset(
 
         while True:
             try:
-                response = _SESSION.get(request_url, timeout=60)
+                response = _get_session().get(request_url, timeout=60)
                 response.raise_for_status()
                 response_text = response.json()
                 retry_attempts = 0
@@ -327,9 +371,7 @@ def fetch_datagovsg_dataset(
                 if not next_url or not isinstance(next_url, str):
                     break
 
-                next_request = (
-                    next_url if next_url.startswith("http") else "https://data.gov.sg" + next_url
-                )
+                next_request = _resolve_next_url(next_url, dataset_id)
 
                 # Non-progressing pagination fails loudly instead of looping or
                 # silently truncating the dataset.

@@ -51,6 +51,8 @@ _BROWSER_HEADERS: dict[str, str] = {
 # URA tokens are valid for the rest of the registration day; cache for a
 # fraction of that so a long-lived process re-fetches before expiry.
 _TOKEN_CACHE_HOURS = 8
+# Bearer tokens are secrets: both cached writes use owner-only file permissions.
+_TOKEN_CACHE_FILE_MODE = 0o600
 
 
 def _token_cache_id(access_key: str) -> str:
@@ -131,7 +133,7 @@ def _persist_refreshed_token(
         logger.debug("No cache manager injected — refreshed URA token not persisted")
         return
     manager = cache_manager
-    manager.set(_token_cache_id(access_key), token)
+    manager.set(_token_cache_id(access_key), token, mode=_TOKEN_CACHE_FILE_MODE)
 
 
 def fetch_ura_token(
@@ -150,6 +152,7 @@ def fetch_ura_token(
         lambda: _fetch_fresh_token(access_key, _get_session()),
         duration_hours=_TOKEN_CACHE_HOURS,
         cache_manager=cache_manager,
+        mode=_TOKEN_CACHE_FILE_MODE,
     )
 
 

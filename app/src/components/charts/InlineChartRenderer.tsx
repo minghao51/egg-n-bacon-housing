@@ -21,6 +21,28 @@ export default function InlineChartRenderer() {
     const article = document.getElementById("article-content");
     if (!article) return;
 
+    // Everything this effect creates imperatively is tracked here so teardown
+    // (unmount, or StrictMode's mount/unmount/mount double-invoke) leaves no
+    // React root, animation frame, ResizeObserver or chart container behind.
+    const roots: ReturnType<typeof createRoot>[] = [];
+    const frames: number[] = [];
+    const createdNodes: Element[] = [];
+    let tornDown = false;
+
+    const mountChart = (mount: HTMLElement, element: React.ReactElement) => {
+      const root = createRoot(mount);
+      roots.push(root);
+      // Deferred one frame so ResponsiveContainer can measure the container.
+      frames.push(
+        requestAnimationFrame(() => {
+          // A teardown can land between scheduling and this callback (StrictMode
+          // double-invoke, navigation): never render into a detached mount.
+          if (tornDown) return;
+          root.render(element);
+        }),
+      );
+    };
+
     const tables = article.querySelectorAll("table");
 
     tables.forEach((table) => {
@@ -57,6 +79,7 @@ export default function InlineChartRenderer() {
           ),
         );
         anchor.insertAdjacentElement("afterend", noteContainer);
+        createdNodes.push(noteContainer);
         processedTables.current.add(tableElement);
         return;
       }
@@ -87,6 +110,7 @@ export default function InlineChartRenderer() {
 
       // Insert the container before mounting charts so ResponsiveContainer can measure it.
       anchor.insertAdjacentElement("afterend", chartContainer);
+      createdNodes.push(chartContainer);
 
       if (plottable.datasets.length === 0) {
         chartContainer.appendChild(
@@ -101,10 +125,7 @@ export default function InlineChartRenderer() {
         const section = createChartSection("Trend", "trend-chart");
         chartContainer.appendChild(section);
         const mount = section.querySelector(".chart-mount") as HTMLElement;
-        const root = createRoot(mount);
-        requestAnimationFrame(() => {
-          root.render(<TimeSeriesChart data={plottable} height={300} />);
-        });
+        mountChart(mount, <TimeSeriesChart data={plottable} height={300} />);
       }
 
       if (renderComparison && plottable.datasets.length > 0) {
@@ -118,10 +139,7 @@ export default function InlineChartRenderer() {
           const section = createChartSection(label, "comparison-chart");
           chartContainer.appendChild(section);
           const mount = section.querySelector(".chart-mount") as HTMLElement;
-          const root = createRoot(mount);
-          requestAnimationFrame(() => {
-            root.render(<ComparisonChart data={group.data} height={300} />);
-          });
+          mountChart(mount, <ComparisonChart data={group.data} height={300} />);
         });
       }
 
@@ -135,6 +153,18 @@ export default function InlineChartRenderer() {
 
       processedTables.current.add(tableElement);
     });
+
+    return () => {
+      tornDown = true;
+      for (const frame of frames) cancelAnimationFrame(frame);
+      frames.length = 0;
+      for (const root of roots) root.unmount();
+      roots.length = 0;
+      for (const node of createdNodes) node.remove();
+      createdNodes.length = 0;
+      // The containers are gone, so a re-run (StrictMode) must rebuild them.
+      processedTables.current.clear();
+    };
   }, []);
 
   return null;

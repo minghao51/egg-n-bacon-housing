@@ -172,6 +172,33 @@ test.describe("Research segments", () => {
     await expect(observed).toHaveAttribute("href", /\/explore\?area=BISHAN$/);
   });
 
+  test("keyboard selection in the declared-area table updates area and panel", async ({
+    page,
+  }) => {
+    await openResearchSegments(page, "?tab=investigate&segment=large_size_stable");
+
+    // The panel already shows the segment's first declared area, so assert
+    // that Enter selects the focused row (not merely that a panel exists).
+    const selectButtons = page.getByRole("button", { name: /^Select / });
+    await expect(selectButtons.first()).toBeVisible();
+    const target = selectButtons.nth(1);
+    const areaName = ((await target.textContent()) ?? "")
+      .replace(/^Select\s*/, "")
+      .trim();
+    expect(areaName).not.toBe("");
+
+    await target.focus();
+    await expect(target).toBeFocused();
+    await target.press("Enter");
+
+    await expect.poll(() => params(page).get("area")).toBe(areaName.toUpperCase());
+    await expect(
+      page.getByRole("heading", {
+        name: `${areaName} / selected research area`,
+      }),
+    ).toBeVisible();
+  });
+
   test("constraints can empty the declared-area list without substituting", async ({
     page,
   }) => {

@@ -111,6 +111,28 @@ test.describe("Dashboard - Compare Areas", () => {
     await expect(page.locator("tbody tr")).not.toHaveCount(1);
   });
 
+  test("keyboard selection in the table opens the Selected Area handoff", async ({
+    page,
+  }) => {
+    await gotoLeaderboard(page);
+    const firstRow = page.locator("tbody tr").first();
+    const areaKey = (await firstRow.getAttribute("data-area")) ?? "";
+    expect(areaKey).not.toBe("");
+    const selectButton = firstRow.getByRole("button", { name: /^Select / });
+    await expect(selectButton).toBeVisible();
+
+    await selectButton.focus();
+    await expect(selectButton).toBeFocused();
+    await selectButton.press("Enter");
+
+    await expect(
+      page.getByRole("heading", { name: "Selected Area" }),
+    ).toBeVisible();
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get("area"))
+      .toBe(areaKey);
+  });
+
   test("mobile filter drawer opens and can be dismissed", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await gotoLeaderboard(page);
