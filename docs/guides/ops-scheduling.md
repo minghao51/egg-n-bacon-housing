@@ -138,6 +138,77 @@ The same keys drive:
   (`tests/test_refresh_rolling.py` fails if the script ever hard-codes them);
 - the refresh hint in each warning (`main.py --refresh <name>`).
 
+All three read the same classification (`utils.bronze.bronze_staleness`), so a
+warning and a refresh decision cannot disagree. Besides a genuinely stale age,
+`--stale-only` also selects an **unknown** age for one re-recording refresh: a
+parquet with no manifest entry (data predates the manifest), an unreadable
+`fetched_at`, or a `fetched_at` more than `FUTURE_FETCH_SKEW_DAYS` (1 day) in
+the future. A future timestamp used to produce a negative age that compared as
+"fresh" and silently suppressed both the warning and the refresh (F12); it is
+now unknown, never fresh. A small clock skew inside the tolerance is treated
+as age 0. Datasets that were never fetched at all (no entry, no parquet) are an
+empty install and are not selected. These thresholds are observability only —
+they gate no publication and never trigger a fetch on their own.
+
+### Publication freshness policy (R10d, approved 2026-12-04)
+
+Publication eligibility **is** defined, under the owner-approved 2026-12-04
+stage-1 policy (`utils.publication_health.approved_publication_policy()`), but it
+is enforced only for an **explicitly designated candidate** — never by a
+scheduled refresh and never for "whatever release happens to be recorded".
+
+| Decision | Approved value |
+| --- | --- |
+| Required sources | `raw_hdb_resale`, `raw_condo_transactions`, `raw_hdb_rental` (45 d), `raw_rental_index` (135 d) |
+| Limit rationale | Documented cadence (monthly/quarterly) plus ~50% grace, recorded per source in `APPROVED_SOURCE_LIMITS` |
+| Unknown age | Blocks — an unmeasured source is never accepted as fresh |
+| Static/manual exceptions | The R2-seeded amenity caches and `raw_income_by_planning_area` are declared exempt |
+| Optional feeds | Sixteen supplementary feeds are declared and displayed with their measured ages, but never gated |
+| Overrides | Must be named and owner-attributed; `APPROVED_OVERRIDES` ships empty, and an override can never waive an unidentified candidate |
+| Candidate designation | Explicit `--candidate-generation` (optionally narrowed with `--candidate-kind`) |
+
+```bash
+# enforcement for one designated candidate (read-only; exit 0 pass, 1 block, 2 usage)
+uv run python scripts/tools/publication_preflight.py \
+  --candidate-generation <generation-id>
+
+# same, deterministically and machine-readably
+uv run python scripts/tools/publication_preflight.py \
+  --candidate-generation <generation-id> --now 2026-12-04T09:00:00+00:00 --json
+```
+
+It writes nothing, fetches nothing, deletes nothing and does not re-evaluate a
+historical frozen release. A `BLOCK` names the failing sources (or the candidate
+designation problem); refresh the affected sources with the commands above and
+re-run the preflight. Overrides are applied only when their name is declared by
+the policy, and the verdict records what was waived and by whom.
+
+**Wired into `deploy.yml` through a fail-closed evidence gate.** A publication
+build checks out the repository only — `data/` is R2-synced and gitignored — so
+the preflight cannot run there directly. Instead the operator packages evidence
+from a real data install and the build verifies it before uploading the Pages
+artifact:
+
+```bash
+# on a data-bearing install, for the exact commit being published
+uv run python scripts/tools/publication_evidence.py package \
+  --sha "$(git rev-parse HEAD)" --candidate-generation <generation-id> \
+  --out publication-evidence/candidate.json
+```
+
+The deploy `build` job then runs `publication_evidence.py verify` (after the R08
+inventory scan, before the upload) with the exact `GITHUB_SHA` and the release
+manifest inside the artifact being published (`./app/dist/data`). Verification
+ages the evidence forward: every measured source's packaged age is advanced by
+the time elapsed since the bundle's `producedAt` (override deterministically with
+`--verified-at`), so a PASS cannot be replayed after a source goes stale. Missing, stale, wrong-SHA or wrong-generation evidence **stops
+publication** — there is no `if:`, `continue-on-error` or silent skip. Until an
+approved evidence channel exists (data-bearing runner, run artifact or release
+asset), that gate blocks by design; see
+[the R10d wiring report](../plans/2026-12-04-r10d-publication-wiring-report.md).
+The read-only report (`scripts/tools/quality_report.py`) keeps its report-only
+default and never treats a recorded release as the current candidate.
+
 ### Adding a source
 
 1. Add `"<bronze_parquet_stem>": <max_age_days>` to `STALE_WARN_DAYS` in
@@ -152,3 +223,18 @@ The same keys drive:
 
 Thresholds slightly above the source's natural cadence (e.g. 35 days for
 monthly-ish data) keep `--stale-only` runs infrequent and idempotent.
+
+These are **observability** thresholds. Publication eligibility uses the
+separate owner-approved policy and the explicit preflight, which runs against a
+designated candidate and never refreshes anything:
+
+```bash
+uv run python scripts/tools/publication_preflight.py \
+  --candidate-generation <generation-id>
+```
+
+A `BLOCK` means the recorded source ages, an unknown age or the candidate
+designation do not satisfy the approved policy; refresh the affected sources
+with the commands above and re-run the preflight. Nothing in the scheduled
+refresh path claims publication eligibility, and the preflight never mutates a
+cache.

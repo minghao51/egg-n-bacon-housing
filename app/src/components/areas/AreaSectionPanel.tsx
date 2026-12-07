@@ -23,6 +23,10 @@ import {
   type AreaPageOption,
   type AreaPageValues,
 } from "@/utils/area-selection";
+import {
+  HISTORY_PROPERTY_FOR_SECTION,
+  publishAreaSectionScope,
+} from "@/utils/area-scope";
 import { explorerReturnHref } from "@/utils/area-links";
 
 export interface AreaSectionPanelProps {
@@ -120,6 +124,19 @@ export default function AreaSectionPanel({
   const option =
     options.find((candidate) => candidate.id === state.optionId) ??
     defaultOption;
+
+  // This panel is the fieldnote's only owner of the selected section, and the
+  // monthly-history island renders in a second React root that cannot share
+  // context. Publishing the section actually on screen — after the query is
+  // resolved, and after a reader picks another one — is what keeps the history
+  // grid from staying on the build-time default (R09/F17).
+  useEffect(() => {
+    publishAreaSectionScope({
+      areaId,
+      property: HISTORY_PROPERTY_FOR_SECTION[option.property],
+      era: option.period,
+    });
+  }, [areaId, option.property, option.period]);
 
   const selectable = useMemo(
     () =>

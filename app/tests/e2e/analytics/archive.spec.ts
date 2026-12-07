@@ -19,8 +19,10 @@ test.describe("Analytics archive", () => {
     const response = await page.goto(`${LEGACY}/mrt-impact`);
     expect(response?.status()).toBe(200);
 
-    // One H1: the shell owns it, the article's leading H1 is stripped.
-    await expect(page.locator("h1")).toHaveCount(1);
+    // One H1: the shell owns it, the article's leading H1 is stripped. Scoped to
+    // `main` because `page.locator` also pierces the Astro dev toolbar's open
+    // shadow root, which contributes hidden `h1`s under `astro dev` only.
+    await expect(page.locator("main h1")).toHaveCount(1);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "MRT Impact",
     );
@@ -123,5 +125,79 @@ test.describe("Analytics archive", () => {
     ]) {
       await expectPageToLoadWithoutErrors(page, `${LEGACY}/${slug}`);
     }
+  });
+});
+
+/**
+ * R07/F09 — chart-column intent on the frozen archive.
+ *
+ * The 2026-11-12 MRT marker asks for "MRT Premium", while its table header is
+ * "MRT Premium per 100m". The renderer used to drop the unmatched request and
+ * draw PSF and transaction counts under the title "Town-level MRT premium
+ * variation" — a chart claiming the premium variation it was not showing. The
+ * frozen markdown is never edited to fix that.
+ */
+test.describe("chart column intent", () => {
+  test("charts the MRT premium column the frozen marker names", async ({
+    page,
+  }) => {
+    await page.goto(`${LEGACY}/mrt-impact`);
+
+    const article = page.locator("#article-content");
+    await expect
+      .poll(async () => article.locator(".chart-container").count(), {
+        timeout: 15_000,
+      })
+      .toBeGreaterThan(0);
+
+    // The registered presentation alias resolves the marker's short label to
+    // the frozen header, so the premium is charted rather than silently absent.
+    await expect(
+      article.getByText("MRT Premium per 100m", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(
+      article.getByText("Mean Price PSF", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(
+      article.getByText("Transactions", { exact: true }).first(),
+    ).toBeVisible();
+
+    // Nothing about this table was withheld, and the source table stays.
+    await expect(article.locator("[data-chart-withheld]")).toHaveCount(0);
+    await expect(article.locator("table").first()).toBeVisible();
+  });
+
+  test("withholds a chart whose requested columns are incomplete and names them", async ({
+    page,
+  }) => {
+    // Partially missing: "95% CI Width" exists but only holds "±18.58%" cells.
+    await page.goto(`${LEGACY}/price-forecasts`);
+    const article = page.locator("#article-content");
+    await expect
+      .poll(async () => article.locator("[data-chart-withheld]").count(), {
+        timeout: 15_000,
+      })
+      .toBeGreaterThan(0);
+
+    const withheld = article.locator("[data-chart-withheld]").first();
+    await expect(withheld).toContainText("95% CI Width");
+    await expect(withheld).toContainText("no single numeric value");
+    await expect(withheld).toContainText("source of record");
+    // No chart is drawn from the incomplete request.
+    await expect(article.locator(".chart-container")).toHaveCount(0);
+    await expect(article.locator("table").first()).toBeVisible();
+
+    // All missing: the core macro table asks for headers it does not have.
+    await page.goto(`${LEGACY}/macro-sensitivity`);
+    const macro = page.locator("#article-content");
+    await expect
+      .poll(async () => macro.locator("[data-chart-withheld]").count(), {
+        timeout: 15_000,
+      })
+      .toBeGreaterThan(0);
+    await expect(macro.locator("[data-chart-withheld]").first()).toContainText(
+      "SORA Rate (%)",
+    );
+    await expect(macro.locator(".chart-container")).toHaveCount(0);
   });
 });

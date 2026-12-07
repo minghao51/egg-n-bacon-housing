@@ -2242,7 +2242,7 @@
       "scripts/tools/macro_sensitivity_evidence.py",
       "scripts/tools/"
     ],
-    "filesScanned": 54,
+    "filesScanned": 56,
     "meaning": "this scans for TEXT, not for executed code: a hit is a mention, and the matched file list is recorded so a reader can judge each one. The scanner excludes itself, because its own pattern literals and docstrings would otherwise register as hits. A zero matchCount is counter-evidence for the corresponding absence claim and nothing more — it says no mention exists on this surface, not that no such analysis was ever run",
     "patterns": {
       "affordabilityModel": "affordability|loan[_-]?to[_-]?value|\\btdsr\\b|\\bmsr\\b",

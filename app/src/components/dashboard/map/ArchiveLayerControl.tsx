@@ -119,7 +119,12 @@ export default function ArchiveLayerControl({
                           {source.unit}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          <code className="font-mono">{status.asset}</code>
+                          {/* The asset id is provenance: it wraps rather than
+                              widening the 3-column grid past a 320px viewport
+                              (R11 follow-up B). Nothing is truncated. */}
+                          <code className="wrap-token font-mono">
+                            {status.asset}
+                          </code>
                         </p>
                         <span
                           className={`mt-1 inline-block rounded-sm border px-1.5 py-0.5 text-xs font-bold ${STATUS_CLASS[status.state]}`}

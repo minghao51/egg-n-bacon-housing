@@ -37,48 +37,55 @@ import {
   type PeriodPack,
   type PropertyTypeId,
 } from "./observed-periods";
+import {
+  SCOPED_METRICS,
+  isScopedMetric,
+  unsupportedMetricReason as sharedUnsupportedMetricReason,
+  type UnscopedMetric,
+} from "./metric-support";
 
 /** Minimum sales in the selected window before a row may be ranked. */
 export const SAMPLE_CAUTION_THRESHOLD = 150;
 
-/** Metrics that the published joint sections actually support. */
-export const SCOPED_RANK_METRICS = [
-  "median_price",
-  "median_psf",
-  "volume",
-] as const;
+/**
+ * Metrics that the published joint sections actually support.
+ *
+ * R01: this is an alias of the one shared support matrix, not a second
+ * allowlist. Compare Areas and the research map must agree about which
+ * quantities the release proves for a joint property-and-period scope.
+ */
+export const SCOPED_RANK_METRICS = SCOPED_METRICS;
 
 export type ScopedRankMetric = (typeof SCOPED_RANK_METRICS)[number];
 
+/** The leaderboard's ids for the quantities the shared matrix withholds. */
+const LEADERBOARD_UNSCOPED_METRICS = [
+  "yoy_growth_pct",
+  "mom_change_pct",
+  "momentum",
+  "rental_yield_mean",
+  "rental_yield_median",
+  "affordability_ratio",
+] as const satisfies readonly UnscopedMetric[];
+
 /** Why each remaining legacy metric cannot be ranked on this release. */
-export const UNSUPPORTED_METRIC_REASONS: Record<
-  Exclude<LeaderboardMetric, ScopedRankMetric>,
-  string
-> = {
-  yoy_growth_pct:
-    "Year-over-year growth is only published as a whole-population margin, not per property type and period.",
-  mom_change_pct:
-    "Month-over-month change is only published as a whole-population margin, not per property type and period.",
-  momentum:
-    "Momentum is derived from unscoped growth margins, so it has no joint property-and-period value.",
-  rental_yield_mean:
-    "Mean rental yield repeats the same area-level value across property types and its gross-proxy method is under review.",
-  rental_yield_median:
-    "Median rental yield repeats the same area-level value across property types and its gross-proxy method is under review.",
-  affordability_ratio:
-    "Affordability repeats the same area-level income reference across property types, so it is not a property-specific observation.",
-};
+export const UNSUPPORTED_METRIC_REASONS = Object.fromEntries(
+  LEADERBOARD_UNSCOPED_METRICS.map((metric) => [
+    metric,
+    sharedUnsupportedMetricReason(metric),
+  ]),
+) as Record<Exclude<LeaderboardMetric, ScopedRankMetric>, string>;
 
 export function isScopedRankMetric(
   metric: LeaderboardMetric,
 ): metric is ScopedRankMetric {
-  return (SCOPED_RANK_METRICS as readonly string[]).includes(metric);
+  return isScopedMetric(metric);
 }
 
 export function unsupportedMetricReason(
   metric: LeaderboardMetric,
 ): string | null {
-  return isScopedRankMetric(metric) ? null : UNSUPPORTED_METRIC_REASONS[metric];
+  return sharedUnsupportedMetricReason(metric);
 }
 
 export function isPlanningRegion(value: string): value is PlanningRegion {

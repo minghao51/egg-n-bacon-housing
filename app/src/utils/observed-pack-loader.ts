@@ -413,9 +413,11 @@ export type HistoryLoad =
 /**
  * Load one property type's monthly history through the verified manifest.
  *
- * The property type is derived from the manifest role, and the parsed payload
- * must declare the same type and cutoff: a pack cannot lend its generation to
- * a history for a different scope.
+ * `manifest` must be the result of `loadVerifiedV2Manifest` (or of a caller that
+ * already recomputed its generation), so the identity is proven before this
+ * function lends it to a payload. The property type is derived from the
+ * manifest role, and the parsed payload must declare the same type and cutoff:
+ * a pack cannot lend its generation to a history for a different scope.
  */
 export async function loadObservedHistory(
   manifest: V2Manifest,
@@ -449,18 +451,31 @@ export async function loadObservedHistory(
  * so they are resolved under the manifest's directory rather than the site
  * root.
  */
-export async function loadObservedPack(
+export type ManifestLoad =
+  | { state: "ready"; manifest: V2Manifest }
+  | { state: "absent" }
+  | { state: "invalid"; errors: string[] };
+
+/**
+ * Fetch, schema-check and identity-check the published v2 manifest.
+ *
+ * This is the one "is this pack's identity real?" operation: the manifest is
+ * parsed against the published contract and its generation is recomputed from
+ * `identity`, so a manifest edited around its payloads is rejected. It verifies
+ * no payload — the caller then asks `loadObservedPack` (core roles) or
+ * `loadObservedHistory` (one monthly role) to verify the exact bytes it will
+ * display, which is what keeps the monthly history lazy.
+ *
+ * States: `absent` (404, no v2 published), `invalid` (unreadable, off contract
+ * or identity mismatch), `ready`.
+ */
+export async function loadVerifiedV2Manifest(
   options: LoadPackOptions,
-): Promise<PackLoad> {
+): Promise<ManifestLoad> {
   const fetchBytes = options.fetchBytes ?? defaultFetchBytes;
-  const decode = options.decode ?? defaultDecode;
   const base = options.baseUrl.endsWith("/")
     ? options.baseUrl
     : `${options.baseUrl}/`;
-  const manifestDir = V2_MANIFEST_PATH.slice(
-    0,
-    V2_MANIFEST_PATH.lastIndexOf("/") + 1,
-  );
 
   let manifestBytes: ArrayBuffer | null;
   try {
@@ -498,6 +513,26 @@ export async function loadObservedPack(
       ],
     };
   }
+
+  return { state: "ready", manifest };
+}
+
+export async function loadObservedPack(
+  options: LoadPackOptions,
+): Promise<PackLoad> {
+  const fetchBytes = options.fetchBytes ?? defaultFetchBytes;
+  const decode = options.decode ?? defaultDecode;
+  const base = options.baseUrl.endsWith("/")
+    ? options.baseUrl
+    : `${options.baseUrl}/`;
+  const manifestDir = V2_MANIFEST_PATH.slice(
+    0,
+    V2_MANIFEST_PATH.lastIndexOf("/") + 1,
+  );
+
+  const verified = await loadVerifiedV2Manifest(options);
+  if (verified.state !== "ready") return verified;
+  const manifest = verified.manifest;
 
   const payloads: Partial<Record<V2Role, unknown>> = {};
   for (const asset of manifest.assets) {

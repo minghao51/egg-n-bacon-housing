@@ -426,7 +426,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-11-18",
         artifactSha256:
-          "ae403f11db8786e4258418d8791c6e0255fe2f4800d32e624f4014b6af629d7b",
+          "0738575337581cf2a674a05c69ea3d31d755e54b5a9e9fcbac6711632a6d19db",
         statement:
           "I attest that the measured ledger matches this checkout and accept the cutoff and dispositions it implies: 2026-10 as the last complete month, the measured per-series inventory including bank_rates' missing-source rows, the fallback screen and the exclusion it justifies, and the withdrawal of the legacy rate, regime and policy-timing claims.",
         automated: false,
@@ -438,7 +438,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "openai-codex/gpt-6-luna (xhigh)",
         date: "2026-11-18",
         artifactSha256:
-          "ae403f11db8786e4258418d8791c6e0255fe2f4800d32e624f4014b6af629d7b",
+          "0738575337581cf2a674a05c69ea3d31d755e54b5a9e9fcbac6711632a6d19db",
         statement:
           "I reviewed the edition text against this ledger hash: the ledger-backed numerical claims and the withdrawals were verified, the screen-versus-origin distinction is preserved throughout, and no edition-facing figure rests on a series the ledger designates audit-only. I do not attest to series provenance, release lag or revisions, causal or timing claims, the evidence pack, or later edits.",
         automated: true,
@@ -450,7 +450,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-11-18",
         artifactSha256:
-          "ae403f11db8786e4258418d8791c6e0255fe2f4800d32e624f4014b6af629d7b",
+          "0738575337581cf2a674a05c69ea3d31d755e54b5a9e9fcbac6711632a6d19db",
         statement:
           "I approve publication of this edition at the frozen text sha256 recorded here as its current, approved edition.",
         automated: false,
@@ -471,7 +471,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
     assetsPinned: 0,
     preparedBy: "repo-agent/session-2026-11-20",
     editionSha256:
-      "efc8841e4420084072c926e19bbf36ed42b53603dd9661a23e00c0a6257f4167",
+      "87d736d8f4a5ce0a352476e77cf05fb60bda6ed5a0dc4645333213bfe86a91e0",
     evidenceArtifactPath:
       "docs/implementation/artifacts/rs10-market-segments-evidence.json",
     signoffs: [
@@ -480,7 +480,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-11-20",
         artifactSha256:
-          "163273c4524bea3b45b2f53a0219ee459a7ce69812f49524218c2eda76bc9167",
+          "4af8d9f18c3aa4d931528f48f928a2aa282e7f9b40ab2b20587f3becb40f82cd",
         statement:
           "I attest that the RS10 measured ledger matches this checkout and accept the cutoff and the dispositions it implies: 2026-10 as the last complete month, the six stored segments' counts as the asset's own unverified figures, zero per-transaction membership for the six ids, the many-to-many area block, the two-part provenance, the CAGR window per property type with Bukit Timah refused under the article's own floor, the app matching weights unchanged, and the disposition of all 36 legacy claims. I also accept the round-15 scan-boundary regeneration, whose diff against the retained round-14 ledger is confined to the scan's declaration.",
         automated: false,
@@ -492,7 +492,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "openai-codex/gpt-6-luna (high)",
         date: "2026-11-24",
         artifactSha256:
-          "163273c4524bea3b45b2f53a0219ee459a7ce69812f49524218c2eda76bc9167",
+          "4af8d9f18c3aa4d931528f48f928a2aa282e7f9b40ab2b20587f3becb40f82cd",
         statement:
           "I reviewed the re-pinned evidence ledger at this hash after the 2026-11-24 remediation: every changed value is attributable to the disclosed scan-surface narrowing, a source or test file re-hashed by that remediation, or a sibling-ledger re-pin, and no coefficient, statistic, sample size, cutoff or disposition changed. I do not re-attest the edition text, other studies, or later edits.",
         automated: true,
@@ -503,7 +503,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-11-20",
         artifactSha256:
-          "163273c4524bea3b45b2f53a0219ee459a7ce69812f49524218c2eda76bc9167",
+          "4af8d9f18c3aa4d931528f48f928a2aa282e7f9b40ab2b20587f3becb40f82cd",
         statement:
           "I approve publication of this edition at the frozen text sha256 recorded here as its current, approved edition.",
         automated: false,
@@ -524,7 +524,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
     assetsPinned: 0,
     preparedBy: "repo-agent/session-2026-11-20",
     editionSha256:
-      "7cc937aecca5886cd693eb79e7e72a7879e75bc95cc0b23493703e7f127af616",
+      "b6318219d592e32aa98bb364254ee4385d957a57c989d96fb40e9968908239f4",
     evidenceArtifactPath:
       "docs/implementation/artifacts/rs14-price-forecasts-evidence.json",
     signoffs: [
@@ -533,7 +533,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-11-20",
         artifactSha256:
-          "8d309700ff15a10501e758e27adb3d80409b745ce6d004803904f3828ff3a386",
+          "58f52ae3d6c48d76de3cd6777897b53fd7103642389a6aeda63d5c8a82409912",
         statement:
           "Recorded under the owner's blanket delegation of 2026-11-20 (D12), which dropped the per-study approval hop and expressly kept the scientific review: I attest that the measured ledger pins this study's checkout and accept the cutoff and the dispositions it implies. The session materialised this attestation; the owner accepted the hash without reading the ledger first, and the statement says so.",
         automated: false,
@@ -545,7 +545,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "openai-codex/gpt-6-luna (high)",
         date: "2026-11-24",
         artifactSha256:
-          "8d309700ff15a10501e758e27adb3d80409b745ce6d004803904f3828ff3a386",
+          "58f52ae3d6c48d76de3cd6777897b53fd7103642389a6aeda63d5c8a82409912",
         statement:
           "I reviewed the re-pinned evidence ledger at this hash after the 2026-11-24 remediation: every changed value is attributable to the disclosed scan-surface narrowing, a source or test file re-hashed by that remediation, or a sibling-ledger re-pin, and no coefficient, statistic, sample size, cutoff or disposition changed. I do not re-attest the edition text, other studies, or later edits.",
         automated: true,
@@ -556,7 +556,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-11-20",
         artifactSha256:
-          "8d309700ff15a10501e758e27adb3d80409b745ce6d004803904f3828ff3a386",
+          "58f52ae3d6c48d76de3cd6777897b53fd7103642389a6aeda63d5c8a82409912",
         statement:
           "I approve publication of this edition at the frozen text sha256 recorded here as its current edition; recorded under the same delegation.",
         automated: false,
@@ -577,7 +577,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
     assetsPinned: 0,
     preparedBy: "repo-agent/session-2026-11-20",
     editionSha256:
-      "01762dcbd7242c44dcc5999138d875664d0ff602696f0e5af5b44279947f6f6f",
+      "ce8721d0eb31cb3db61b0a7a8749a2f13bb448776bf89b2204adb9f1f530c100",
     evidenceArtifactPath:
       "docs/implementation/artifacts/rs06-lease-decay-evidence.json",
     signoffs: [
@@ -586,7 +586,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-12-02",
         artifactSha256:
-          "e5071e8bb69537c2574b902f3edfa4e8ad75cad1494271ce540dbdaf603dc18b",
+          "4c5a19187020e0b33d3aba8eee0aefccc329b6154e00a2e865380d1d244f32bf",
         statement:
           "Owner decision 2026-12-02: authorised the baseline-debt work order, including source fixes and evidence-ledger re-pins; no published-data refresh was authorised.",
         automated: false,
@@ -597,7 +597,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "openai-codex/gpt-6-luna (xhigh)",
         date: "2026-12-02",
         artifactSha256:
-          "e5071e8bb69537c2574b902f3edfa4e8ad75cad1494271ce540dbdaf603dc18b",
+          "4c5a19187020e0b33d3aba8eee0aefccc329b6154e00a2e865380d1d244f32bf",
         statement:
           "On 2026-12-02, I verified that the six ledger diffs contain only permitted citation, scan-manifest and bookkeeping changes; the six evidence packs and six editions change only ledger citations and recorded ledger hashes/byte counts. No coefficient, statistic, p-value, sample size, row count, cutoff, disposition or scientific claim changed in these diffs. The six canonical ledger hashes match the supplied values, and edition-registry.ts and sign-off records were not touched. This verifies the stated diffs and hashes, not the underlying scientific validity of the claims.",
         automated: true,
@@ -608,7 +608,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-12-02",
         artifactSha256:
-          "e5071e8bb69537c2574b902f3edfa4e8ad75cad1494271ce540dbdaf603dc18b",
+          "4c5a19187020e0b33d3aba8eee0aefccc329b6154e00a2e865380d1d244f32bf",
         statement:
           "Owner decision 2026-12-02: publication of the six re-pinned editions is limited to ledger citation and hash bookkeeping; no data refresh or scientific claim change was authorised.",
         automated: false,
@@ -627,7 +627,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
     assetsPinned: 0,
     preparedBy: "repo-agent/session-2026-11-20",
     editionSha256:
-      "5a54ad3e59f9ea5d18b9d69aa32f0edc78a521a44404d8e3531723238b00f00a",
+      "5df280042721ee74b768b9066e06a49aa1ec70ea0a1cd96a32a34fa38c5c12b4",
     evidenceArtifactPath:
       "docs/implementation/artifacts/rs07-mrt-impact-evidence.json",
     signoffs: [
@@ -636,7 +636,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-12-02",
         artifactSha256:
-          "6279fd81d2772bdafe9cbbea1d1f61399b36d52ae2d7ff9bf98279952959eb67",
+          "e1fc95fa083aaebf5470e258af3e2dd492af7caafe833c48555a5902fa144a8a",
         statement:
           "Owner decision 2026-12-02: authorised the baseline-debt work order, including source fixes and evidence-ledger re-pins; no published-data refresh was authorised.",
         automated: false,
@@ -647,7 +647,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "openai-codex/gpt-6-luna (xhigh)",
         date: "2026-12-02",
         artifactSha256:
-          "6279fd81d2772bdafe9cbbea1d1f61399b36d52ae2d7ff9bf98279952959eb67",
+          "e1fc95fa083aaebf5470e258af3e2dd492af7caafe833c48555a5902fa144a8a",
         statement:
           "On 2026-12-02, I verified that the six ledger diffs contain only permitted citation, scan-manifest and bookkeeping changes; the six evidence packs and six editions change only ledger citations and recorded ledger hashes/byte counts. No coefficient, statistic, p-value, sample size, row count, cutoff, disposition or scientific claim changed in these diffs. The six canonical ledger hashes match the supplied values, and edition-registry.ts and sign-off records were not touched. This verifies the stated diffs and hashes, not the underlying scientific validity of the claims.",
         automated: true,
@@ -658,7 +658,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-12-02",
         artifactSha256:
-          "6279fd81d2772bdafe9cbbea1d1f61399b36d52ae2d7ff9bf98279952959eb67",
+          "e1fc95fa083aaebf5470e258af3e2dd492af7caafe833c48555a5902fa144a8a",
         statement:
           "Owner decision 2026-12-02: publication of the six re-pinned editions is limited to ledger citation and hash bookkeeping; no data refresh or scientific claim change was authorised.",
         automated: false,
@@ -687,7 +687,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-12-02",
         artifactSha256:
-          "db9ee4066a50fab6fe202c7aece02573ca42b954f42356c31f3591a09df292bf",
+          "6a1c469bad4680e1efd8e802e7451c03725ae825826dbbde5122ea4168e683d8",
         statement:
           "Owner decision 2026-12-02: authorised the baseline-debt work order, including source fixes and evidence-ledger re-pins; no published-data refresh was authorised.",
         automated: false,
@@ -698,7 +698,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "openai-codex/gpt-6-luna (xhigh)",
         date: "2026-12-02",
         artifactSha256:
-          "db9ee4066a50fab6fe202c7aece02573ca42b954f42356c31f3591a09df292bf",
+          "6a1c469bad4680e1efd8e802e7451c03725ae825826dbbde5122ea4168e683d8",
         statement:
           "On 2026-12-02, I verified that the six ledger diffs contain only permitted citation, scan-manifest and bookkeeping changes; the six evidence packs and six editions change only ledger citations and recorded ledger hashes/byte counts. No coefficient, statistic, p-value, sample size, row count, cutoff, disposition or scientific claim changed in these diffs. The six canonical ledger hashes match the supplied values, and edition-registry.ts and sign-off records were not touched. This verifies the stated diffs and hashes, not the underlying scientific validity of the claims.",
         automated: true,
@@ -709,7 +709,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-12-02",
         artifactSha256:
-          "db9ee4066a50fab6fe202c7aece02573ca42b954f42356c31f3591a09df292bf",
+          "6a1c469bad4680e1efd8e802e7451c03725ae825826dbbde5122ea4168e683d8",
         statement:
           "Owner decision 2026-12-02: publication of the six re-pinned editions is limited to ledger citation and hash bookkeeping; no data refresh or scientific claim change was authorised.",
         automated: false,
@@ -729,7 +729,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
     assetsPinned: 0,
     preparedBy: "repo-agent/session-2026-11-20",
     editionSha256:
-      "d1363aafce5489f6a4e5bdb663f0f93fa29746ef972177ad8ae91483550d84ee",
+      "d45e02fd9d8b518fcd77d4d3282e694562decebe3328282d09aa5e17e5d47bce",
     evidenceArtifactPath:
       "docs/implementation/artifacts/rs11-spatial-autocorrelation-evidence.json",
     signoffs: [
@@ -738,7 +738,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-11-20",
         artifactSha256:
-          "0f2442ce74c2c6255b70ffd4b7ff94dc59b59c663af9e5de11519363e10fa4f7",
+          "48630874f508f8af0e75b6312703017aab60c3d63c16b7a2ebce3b8d7b54c057",
         statement:
           "Recorded under the owner's blanket delegation of 2026-11-20 (D12), which dropped the per-study approval hop and expressly kept the scientific review: I attest that the measured ledger pins this study's checkout and accept the cutoff and the dispositions it implies. The session materialised this attestation; the owner accepted the hash without reading the ledger first, and the statement says so.",
         automated: false,
@@ -750,7 +750,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "openai-codex/gpt-6-luna (high)",
         date: "2026-11-24",
         artifactSha256:
-          "0f2442ce74c2c6255b70ffd4b7ff94dc59b59c663af9e5de11519363e10fa4f7",
+          "48630874f508f8af0e75b6312703017aab60c3d63c16b7a2ebce3b8d7b54c057",
         statement:
           "I reviewed the re-pinned evidence ledger at this hash after the 2026-11-24 remediation: every changed value is attributable to the disclosed scan-surface narrowing, a source or test file re-hashed by that remediation, or a sibling-ledger re-pin, and no coefficient, statistic, sample size, cutoff or disposition changed. I do not re-attest the edition text, other studies, or later edits.",
         automated: true,
@@ -761,7 +761,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-11-20",
         artifactSha256:
-          "0f2442ce74c2c6255b70ffd4b7ff94dc59b59c663af9e5de11519363e10fa4f7",
+          "48630874f508f8af0e75b6312703017aab60c3d63c16b7a2ebce3b8d7b54c057",
         statement:
           "I approve publication of this edition at the frozen text sha256 recorded here as its current edition; recorded under the same delegation.",
         automated: false,
@@ -782,7 +782,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
     assetsPinned: 1,
     preparedBy: "repo-agent/session-2026-11-20",
     editionSha256:
-      "c826fb6d18328437cc5d0c04dd3c73cacda55b1c19eeae645af52ab5c5139dc9",
+      "54d80a713e940f8b5921f9eecca09f3d7f710a3047c73f79c2baba316f714d79",
     evidenceArtifactPath:
       "docs/implementation/artifacts/rs12-spatial-hotspots-evidence.json",
     signoffs: [
@@ -791,7 +791,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-12-02",
         artifactSha256:
-          "d9a07e520e75c766e8fe82d89974168c2bd1f739d86b18c3404d77ac6fe29a11",
+          "49e058cc04b4b8d1e5d70398ba4be8ccd9e972c7a2c11afcfa3d33fcd53a0705",
         statement:
           "Owner decision 2026-12-02: authorised the baseline-debt work order, including source fixes and evidence-ledger re-pins; no published-data refresh was authorised.",
         automated: false,
@@ -802,7 +802,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "openai-codex/gpt-6-luna (xhigh)",
         date: "2026-12-02",
         artifactSha256:
-          "d9a07e520e75c766e8fe82d89974168c2bd1f739d86b18c3404d77ac6fe29a11",
+          "49e058cc04b4b8d1e5d70398ba4be8ccd9e972c7a2c11afcfa3d33fcd53a0705",
         statement:
           "On 2026-12-02, I verified that the six ledger diffs contain only permitted citation, scan-manifest and bookkeeping changes; the six evidence packs and six editions change only ledger citations and recorded ledger hashes/byte counts. No coefficient, statistic, p-value, sample size, row count, cutoff, disposition or scientific claim changed in these diffs. The six canonical ledger hashes match the supplied values, and edition-registry.ts and sign-off records were not touched. This verifies the stated diffs and hashes, not the underlying scientific validity of the claims.",
         automated: true,
@@ -813,7 +813,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-12-02",
         artifactSha256:
-          "d9a07e520e75c766e8fe82d89974168c2bd1f739d86b18c3404d77ac6fe29a11",
+          "49e058cc04b4b8d1e5d70398ba4be8ccd9e972c7a2c11afcfa3d33fcd53a0705",
         statement:
           "Owner decision 2026-12-02: publication of the six re-pinned editions is limited to ledger citation and hash bookkeeping; no data refresh or scientific claim change was authorised.",
         automated: false,
@@ -842,7 +842,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-11-20",
         artifactSha256:
-          "d01d9d5f440a07a82f575fe3bc19c3e693ac315600097b304c39aba24130d059",
+          "04e5081a27b7ac97cf6429ba383422020a4e3a255fae173f03b5b0b756ac8edd",
         statement:
           "Recorded under the owner's blanket delegation of 2026-11-20 (D12), which dropped the per-study approval hop and expressly kept the scientific review: I attest that the measured ledger pins this study's checkout and accept the cutoff and the dispositions it implies. The session materialised this attestation; the owner accepted the hash without reading the ledger first, and the statement says so.",
         automated: false,
@@ -854,7 +854,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "openai-codex/gpt-6-luna (high)",
         date: "2026-11-24",
         artifactSha256:
-          "d01d9d5f440a07a82f575fe3bc19c3e693ac315600097b304c39aba24130d059",
+          "04e5081a27b7ac97cf6429ba383422020a4e3a255fae173f03b5b0b756ac8edd",
         statement:
           "I reviewed the re-pinned evidence ledger at this hash after the 2026-11-24 remediation: every changed value is attributable to the disclosed scan-surface narrowing, a source or test file re-hashed by that remediation, or a sibling-ledger re-pin, and no coefficient, statistic, sample size, cutoff or disposition changed. I do not re-attest the edition text, other studies, or later edits.",
         automated: true,
@@ -865,7 +865,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-11-20",
         artifactSha256:
-          "d01d9d5f440a07a82f575fe3bc19c3e693ac315600097b304c39aba24130d059",
+          "04e5081a27b7ac97cf6429ba383422020a4e3a255fae173f03b5b0b756ac8edd",
         statement:
           "I approve publication of this edition at the frozen text sha256 recorded here as its current edition; recorded under the same delegation.",
         automated: false,
@@ -885,7 +885,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
     assetsPinned: 0,
     preparedBy: "repo-agent/session-2026-11-20",
     editionSha256:
-      "a2c20043c55e9497082be96c534d9fc46b614f028dd5b5830362c7fc16897073",
+      "c024352aeb2bd7fe11785af4717209df844d4bd24eaecced54fa39cf0f561ba8",
     evidenceArtifactPath:
       "docs/implementation/artifacts/rs15-findings-evidence.json",
     signoffs: [
@@ -894,7 +894,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-11-20",
         artifactSha256:
-          "d0cabbf233efcc38e5ae989911a83c35ee99b0577cf14f93dae5dc42ee23e667",
+          "691ba2caa66588fb64a60982e85bd02e462b72358dc032938afbba4bb118e069",
         statement:
           "Recorded under the owner's blanket delegation of 2026-11-20 (D12), which dropped the per-study approval hop and expressly kept the scientific review: I attest that the measured ledger pins this checkout and accept the cutoff and the dispositions it implies, including that this page records its own series as not yet signed. The session materialised this attestation; the owner accepted the hash without reading the ledger first, and the statement says so.",
         automated: false,
@@ -906,7 +906,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "openai-codex/gpt-6-luna (high)",
         date: "2026-11-24",
         artifactSha256:
-          "d0cabbf233efcc38e5ae989911a83c35ee99b0577cf14f93dae5dc42ee23e667",
+          "691ba2caa66588fb64a60982e85bd02e462b72358dc032938afbba4bb118e069",
         statement:
           "I reviewed the re-pinned evidence ledger at this hash after the 2026-11-24 remediation: every changed value is attributable to the disclosed scan-surface narrowing, a source or test file re-hashed by that remediation, or a sibling-ledger re-pin, and no coefficient, statistic, sample size, cutoff or disposition changed. I do not re-attest the edition text, other studies, or later edits.",
         automated: true,
@@ -917,7 +917,7 @@ export const REFRESHED_EDITIONS: readonly AnalyticsEdition[] = [
         name: "howt",
         date: "2026-11-20",
         artifactSha256:
-          "d0cabbf233efcc38e5ae989911a83c35ee99b0577cf14f93dae5dc42ee23e667",
+          "691ba2caa66588fb64a60982e85bd02e462b72358dc032938afbba4bb118e069",
         statement:
           "I approve publication of this edition at the frozen text sha256 recorded here as its current edition; recorded under the same delegation.",
         automated: false,

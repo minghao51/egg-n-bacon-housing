@@ -48,7 +48,7 @@
           ".coverage"
         ]
       },
-      "filesScanned": 18166,
+      "filesScanned": 18199,
       "matchCount": 0,
       "matches": [],
       "meaning": "an ABSENT FILE state within the declared filename-scan boundary: the split datasets the article names have no matching filenames. What DOES exist is a comparison file recording train/test METRICS for an unlinked run (featureImportanceArtefacts.modelComparison) — metrics without their split files, kept as separate states",
@@ -64,9 +64,9 @@
   "appConsumption": {
     "consumerFiles": [
       {
-        "bytes": 23716,
+        "bytes": 24350,
         "path": "app/src/utils/map-archive.ts",
-        "sha256": "e23de6c83877e7598a1e9961b7e5f53c9e97a2aed1892a89c8406e9921853c27"
+        "sha256": "1275c084224afb75824588fe94fc3665b8134c4a4274ad6207fdc17f4eb77866"
       },
       {
         "bytes": 1220,
@@ -76,13 +76,13 @@
     ],
     "forecastLayer": {
       "gate": {
-        "line": 105,
+        "line": 106,
         "path": "app/src/utils/map-archive.ts",
         "quote": "gate: \"The target date is in the past; this is not a forward forecast.\","
       },
       "id": "predictive.forecast",
       "label": {
-        "line": 101,
+        "line": 102,
         "path": "app/src/utils/map-archive.ts",
         "quote": "label: \"Historical forecast\","
       }
@@ -95,7 +95,7 @@
     },
     "signalPresentation": {
       "label": {
-        "line": 561,
+        "line": 562,
         "path": "app/src/utils/map-archive.ts",
         "quote": "label: \"Stored signal (archive, not advice)\","
       }
@@ -277,7 +277,7 @@
       "app/src/components/studies/",
       "app/tests/"
     ],
-    "filesScanned": 278,
+    "filesScanned": 285,
     "independentMatchFiles": [
       "app/src/components/charts/InlineChartRenderer.tsx",
       "app/src/utils/data-parser.ts",
@@ -349,17 +349,17 @@
             "quote": "predictive: `${BASE_URL}data/analytics/predictive_analytics.json.gz`,"
           },
           {
-            "line": 87,
+            "line": 88,
             "path": "app/src/utils/map-archive.ts",
             "quote": "asset: \"analytics/predictive_analytics.json.gz\","
           },
           {
-            "line": 95,
+            "line": 96,
             "path": "app/src/utils/map-archive.ts",
             "quote": "asset: \"analytics/predictive_analytics.json.gz\","
           },
           {
-            "line": 103,
+            "line": 104,
             "path": "app/src/utils/map-archive.ts",
             "quote": "asset: \"analytics/predictive_analytics.json.gz\","
           },
@@ -382,17 +382,17 @@
             "quote": "predictive: `${BASE_URL}data/analytics/predictive_analytics.json.gz`,"
           },
           {
-            "line": 87,
+            "line": 88,
             "path": "app/src/utils/map-archive.ts",
             "quote": "asset: \"analytics/predictive_analytics.json.gz\","
           },
           {
-            "line": 95,
+            "line": 96,
             "path": "app/src/utils/map-archive.ts",
             "quote": "asset: \"analytics/predictive_analytics.json.gz\","
           },
           {
-            "line": 103,
+            "line": 104,
             "path": "app/src/utils/map-archive.ts",
             "quote": "asset: \"analytics/predictive_analytics.json.gz\","
           },
@@ -1342,7 +1342,7 @@
       "±18.58%": {
         "allMatches": [
           {
-            "line": 61,
+            "line": 104,
             "path": "app/src/components/charts/InlineChartRenderer.tsx",
             "quote": "// A series whose cells cannot be parsed (for example a \"±18.58%\""
           },
@@ -1365,7 +1365,7 @@
         "files": 3,
         "firstMatches": [
           {
-            "line": 61,
+            "line": 104,
             "path": "app/src/components/charts/InlineChartRenderer.tsx",
             "quote": "// A series whose cells cannot be parsed (for example a \"±18.58%\""
           },
@@ -2959,8 +2959,8 @@
       "sha256": "1bf90653e2afcfb889ac0ea63303a1ff46d79746c1bbffc667dcbc48a354abdd"
     },
     "app/src/utils/map-archive.ts": {
-      "bytes": 23716,
-      "sha256": "e23de6c83877e7598a1e9961b7e5f53c9e97a2aed1892a89c8406e9921853c27"
+      "bytes": 24350,
+      "sha256": "1275c084224afb75824588fe94fc3665b8134c4a4274ad6207fdc17f4eb77866"
     },
     "data/analysis/feature_importance/feature_importance_price_psm_random_forest.csv": {
       "bytes": 8070,

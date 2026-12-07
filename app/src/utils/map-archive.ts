@@ -17,6 +17,7 @@
  */
 
 import type { LayerId } from "@/types/analytics";
+import { isScopedMetric, unsupportedMetricReason } from "./metric-support";
 
 export interface ArchiveLayerSource {
   layerId: LayerId;
@@ -747,12 +748,26 @@ export function inspectArchiveArea({
   };
 }
 
-/** Observed-map legend text: quantity, unit, period, evidence status. */
+/**
+ * Observed-map legend text: quantity, unit, period, evidence status.
+ *
+ * R01: the legend is part of the scope guard. A metric the shared support
+ * matrix withholds never gets a unit, an observed status or a colour ramp; it
+ * gets the named reason instead, so the legend cannot describe an unscoped
+ * margin as a scoped observation.
+ */
 export function observedLegend(
   metric: string,
   periodLabel: string,
   propertyLabel: string,
-): { quantity: string; unit: string; period: string; status: string } {
+): {
+  quantity: string;
+  unit: string;
+  period: string;
+  status: string;
+  supported: boolean;
+  reason: string | null;
+} {
   const quantity: Record<string, { label: string; unit: string }> = {
     median_price: { label: "Median price", unit: "SGD" },
     median_psf: { label: "Median PSF", unit: "SGD per square foot" },
@@ -765,10 +780,14 @@ export function observedLegend(
     },
   };
   const entry = quantity[metric] ?? { label: metric, unit: "not declared" };
+  const supported = isScopedMetric(metric);
+  const reason = supported ? null : unsupportedMetricReason(metric);
   return {
     quantity: entry.label,
-    unit: entry.unit,
+    unit: supported ? entry.unit : "Not published for this scope",
     period: `${periodLabel} · ${propertyLabel}`,
-    status: "Observed transactions",
+    status: supported ? "Observed transactions" : "Not published for this scope",
+    supported,
+    reason,
   };
 }

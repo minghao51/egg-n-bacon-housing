@@ -99,12 +99,22 @@ all 12 registered outputs and returns only the six terminal frames. Use
 - Bronze static reference files (amenity GeoJSONs, MRT config JSONs, school
   tiers, SORA parquet) are seeded into `01_bronze/external/` at startup from
   `data/manual/` and `data/raw/` by `utils/bronze.seed_bronze_external`.
-  Missing files are logged loudly; affected nodes degrade to empty data.
+  Missing files are logged loudly; affected nodes degrade to empty data. When
+  the driver exposes its graph, `run_pipeline()` seeds only the files the
+  executed graph can read (`EXTERNAL_FILE_CONSUMERS` intersected with the
+  upstream node set), so a narrow `--final-var` run no longer reports amenity
+  GeoJSONs it never reads (F21). Stage runs and graph-less drivers keep the
+  full seed set, so normal runs are unchanged.
 - Every bronze fetch-and-write upserts `01_bronze/bronze_manifest.json`
   (`fetched_at`, `source`, row count), and the rolling-window datasets
-  `raw_condo_transactions` and `raw_hdb_resale` log a stale warning on cache
-  hits past `utils.bronze.STALE_WARN_DAYS` (35 days). Freshness metadata is
-  observability only; `--refresh` remains the only invalidation.
+  (`utils.bronze.STALE_WARN_DAYS`) log a stale warning on cache hits.
+  `utils.bronze.manifest_fetch_age` is the single age reader shared by those
+  warnings, `bronze_staleness`, `scripts/40_refresh_rolling.py --stale-only`
+  and the quality report: a missing entry, an unreadable `fetched_at`, or a
+  `fetched_at` more than `FUTURE_FETCH_SKEW_DAYS` (1 day) ahead of the clock
+  yields an **unknown** age — never a negative one and never "fresh".
+  Freshness metadata is observability only; `--refresh` remains the only
+  invalidation, and no warning or report fetches a source.
 - Bronze transforms embed documented conventions: income medians use
   grouped-median interpolation inside the median bracket (the open top
   bracket assumes the previous bracket's width, with a per-run log line
@@ -123,11 +133,44 @@ all 12 registered outputs and returns only the six terminal frames. Use
   caches) or `main.py --refresh <glob>` (specific bronze outputs) to force
   re-fetching. Rolling sources can also be refreshed on a schedule — see
   `docs/guides/ops-scheduling.md`.
+- Publication policy (R10d). The owner-approved 2026-12-04 stage-1 policy lives in
+  `utils/publication_health.approved_publication_policy()`: the rolling
+  transaction/rental sources are required with per-source limits derived from the
+  documented cadence (45 d monthly, 135 d quarterly, recorded with rationale in
+  `APPROVED_SOURCE_LIMITS`), unknown ages block, static/manual references and
+  supplementary feeds are declared rather than implied, and overrides must be
+  named and owner-attributed (`APPROVED_OVERRIDES` ships empty). Enforcement runs
+  only through `uv run python scripts/tools/publication_preflight.py
+  --candidate-generation <generation>`, which reads recorded metadata, never
+  fetches or refreshes, and refuses blank/unrecorded/ambiguous designations.
+  `scripts/tools/quality_report.py` keeps the unapproved report-only default and
+  never treats a recorded release as the current candidate. The preflight is a
+  manual step for normal operation. Publication consumes a candidate-bearing
+  evidence bundle instead: a build checkout has no bronze manifest (data is
+  R2-synced and gitignored), so `deploy.yml` verifies the bundle against the
+  exact SHA and the built artifact and fails closed until an approved evidence
+  channel supplies one.
 - Every layer write records a quality snapshot (`data/quality_metrics.db`);
   `_quarantine/` writes are excluded. `scripts/tools/quality_report.py`
   surfaces snapshot trends, anomaly flags, row-count deltas, quarantine
-  summaries, and bronze freshness (`--json` for machine use); it is read-only
-  and not a gate.
+  summaries (both `_quarantine/<dataset>/<run_id>.parquet` and the legacy flat
+  naming, with a rate against published rows), bronze freshness, and a
+  publication-health section (source ages **and** observation cutoff, output
+  generation, row counts/deltas, missingness, quarantine, join coverage,
+  missing prerequisites and the publication-policy verdict). `--json` for
+  machine use, `--now` for a deterministic clock. It is read-only and not a
+  gate: values it cannot measure (join/coordinate coverage, source
+  requiredness, freshness limits) are reported as `unknown` with a reason.
+  Its policy section stays **report-only** (every release verdict
+  `not-evaluated`); the approved stage-1 policy is enforced only through the
+  explicit candidate preflight, `scripts/tools/publication_preflight.py
+  --candidate-generation <generation>` (exit 0 pass, 1 block, 2 usage error).
+  A build checkout has no bronze manifest or quality DB, so deployment consumes a
+  candidate-bearing evidence bundle instead: `scripts/tools/publication_evidence.py
+  package` (operator, real data) → `verify` step in the deploy `build` job, bound
+  to the exact `GITHUB_SHA` and the release manifest inside `./app/dist/data` (the
+  published artifact), with source ages advanced to verification time. It fails closed
+  until an approved evidence channel supplies the bundle.
 
 ## Adding or changing a node
 

@@ -103,15 +103,22 @@ def _planning_areas_for_points(polys: list[dict], lat: pd.Series, lon: pd.Series
         crs="EPSG:4326",
     )
 
-    pts_lat = pd.to_numeric(pd.Series(lat), errors="coerce")
-    pts_lon = pd.to_numeric(pd.Series(lon), errors="coerce")
+    # `pd.Series()` re-wrap: `pd.to_numeric` is declared over every scalar container
+    # it can return, while a Series input always yields a Series. Wrapping states that
+    # result type once instead of masking the attribute access below.
+    pts_lat = pd.Series(pd.to_numeric(pd.Series(lat), errors="coerce"))
+    pts_lon = pd.Series(pd.to_numeric(pd.Series(lon), errors="coerce"))
     mask = pts_lat.notna() & pts_lon.notna()
     if not mask.any():
         return miss
 
+    # `.loc` (not `[]`) keeps the row-mask result a DataFrame/Series rather than a
+    # union with the positional-array overload.
+    valid_lat = pts_lat.loc[mask]
+    valid_lon = pts_lon.loc[mask]
     points = gpd.GeoDataFrame(
-        {"_idx": pts_lat[mask].index.to_numpy()},
-        geometry=gpd.points_from_xy(pts_lon[mask].to_numpy(), pts_lat[mask].to_numpy()),
+        {"_idx": valid_lat.index.to_numpy()},
+        geometry=gpd.points_from_xy(valid_lon.to_numpy(), valid_lat.to_numpy()),
         crs="EPSG:4326",
     )
 

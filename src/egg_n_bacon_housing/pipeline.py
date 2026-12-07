@@ -218,6 +218,19 @@ def build_pipeline(
     return dr
 
 
+def _graph_upstream(dr: driver.Driver, final_vars: list[str]) -> set[str] | None:
+    """Node names upstream of ``final_vars``, or ``None`` when the graph is hidden.
+
+    The production Hamilton Driver reports its dependency set; custom
+    test/integration drivers need not. ``None`` therefore means "graph
+    unavailable" and callers fall back to the pre-existing behavior (seed every
+    expected reference file, request no companion nodes).
+    """
+    if not hasattr(dr, "list_available_variables"):
+        return None
+    return {node.name for node in dr.what_is_upstream_of(*final_vars)}
+
+
 def run_pipeline(
     settings: Settings,
     data_path: str | None = None,
@@ -248,7 +261,12 @@ def run_pipeline(
 
     from egg_n_bacon_housing.utils.bronze import seed_bronze_external
 
-    seed_bronze_external(paths.bronze_dir, paths.data_dir)
+    # Seed only the static reference files this execution's graph can read, so
+    # a narrow --final-var run does not report unrelated missing amenity
+    # GeoJSONs/SORA (F21). A stage run or a graph-less driver keeps the full
+    # seed set, so normal runs are unchanged.
+    upstream = _graph_upstream(dr, final_vars)
+    seed_bronze_external(paths.bronze_dir, paths.data_dir, required_nodes=upstream)
     pipeline_run_id = f"{datetime.now(tz=UTC).strftime('%Y%m%dT%H%M%S%fZ')}_{uuid4().hex}"
     pipeline_as_of_date = pipeline_as_of_date or datetime.now(ZoneInfo("Asia/Singapore")).date()
     materialization_targets = (
@@ -279,11 +297,8 @@ def run_pipeline(
     if writer is not None:
         layer_inputs["writer"] = writer
     execution_vars = list(final_vars)
-    # Custom test/integration drivers may not expose the Hamilton graph. The
-    # production Driver does, and only it can execute companion materializers.
-    if hasattr(dr, "list_available_variables"):
+    if upstream is not None:
         execution_vars.extend(_MATERIALIZER_MAP[name] for name in materialization_targets)
-        upstream = {node.name for node in dr.what_is_upstream_of(*final_vars)}
         # Quarantine companions persist rejected rows through the writer. A
         # narrow --final-var execution that materializes no published output
         # has no writer, so it must not request them.

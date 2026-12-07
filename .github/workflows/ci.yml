@@ -1,11 +1,42 @@
 name: CI
 
+# R02 (F02) — these jobs are the single definition of the required validation
+# gates, and `deploy.yml` calls this workflow before it can publish. Dependency
+# graph (documented in docs/plans/2026-12-04-r02-implementation-report.md):
+#
+#   CI (push main/develop, pull_request, workflow_dispatch)
+#     └─ lint, typecheck, security, audit-python, audit-frontend, catalog,
+#        test, frontend, e2e, pages-e2e          (read-only token)
+#
+#   Deploy (push main, workflow_dispatch)
+#     └─ policy    rejects every ref except refs/heads/main
+#          └─ validate  ──uses this workflow──> the same ten jobs
+#               └─ build   Pages artifact build, drift + pages-e2e + route
+#                          smoke, upload-pages-artifact
+#                    └─ deploy  protected `github-pages` environment,
+#                               deploy-pages, deployed smoke check
+#
+# A reusable-workflow call is one unit: if ANY called job fails, is cancelled or
+# is skipped without an explicit `if`, the calling job does not succeed, so the
+# Pages artifact is never uploaded and `deploy` cannot run. No job below sets
+# `continue-on-error` or an `if:` that could skip it. The inventory is the
+# baseline required set from spec §5 R02; overlapping jobs are kept rather than
+# collapsed (security vs audit-python vs audit-frontend audit different
+# environments; e2e vs pages-e2e exercise different base paths).
+#
+# `evidence.yml` stays a separate dispatch-only boundary and is deliberately not
+# part of this gate. A pass of the local graph check is not evidence that remote
+# branch protection or the protected environment is configured.
+
 on:
   push:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
+  # Called by deploy.yml; a caller's token permissions cap these jobs, so the
+  # deployment's read-only workflow-level token keeps them read-only.
+  workflow_call:
 
 permissions:
   contents: read
@@ -383,14 +414,33 @@ jobs:
         working-directory: ./app
         run: bunx playwright install chromium --with-deps
 
+      # R08 (F10): the publication inventory/scan needs a built artifact; this job
+      # is the CI job that has the root-base `dist/`. Same pinned provisioning as
+      # the deploy build gate, `--no-project` (the tool is stdlib-only), and the
+      # approved inventory at scripts/tools/public_inventory_allowlist.json.
+      - name: Setup Python and uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
       - name: Build Astro site
         working-directory: ./app
         run: bun run build
 
-      - name: Run E2E tests
+      - name: Inventory and scan the publication surface
+        run: uv run --no-project --python 3.12 python scripts/tools/public_inventory.py
+
+      # R03 (F03): `bun run preview` is `scripts/serve-dist.mjs`, the bounded
+      # artifact server. It serves the built `dist/` at `/` with `.json.gz`
+      # payloads as stored bytes (no `Content-Encoding`), so the suite's
+      # unintercepted explorer/history/map journeys fetch real artifact bytes and
+      # `tests/e2e/artifact-delivery.spec.ts` fails on a transport-encoded or
+      # drifted payload. `astro preview` cannot be used here: Vite's static
+      # middleware labels every `.gz` "gzip" and the browser inflates it.
+      - name: Run E2E tests against the built artifact
         working-directory: ./app
         run: |
-          PLAYWRIGHT_SERVER_COMMAND='bun run preview -- --host 127.0.0.1' \
+          PLAYWRIGHT_SERVER_COMMAND='bun run preview' \
           PLAYWRIGHT_BASE_URL='http://127.0.0.1:4321' \
           bun run test:e2e
 
@@ -447,7 +497,10 @@ jobs:
         # contract on every route, including the catalog pages that the
         # Data & methods destination covers, and the base-path build is where
         # a broken current marker would otherwise reach production unseen.
-        run: bunx playwright test tests/e2e/pages-base.spec.ts tests/e2e/nav-current.spec.ts
+        # `artifact-delivery` derives its base path from the page it loads, so
+        # it also covers raw pack delivery and traversal refusal under the
+        # prefix.
+        run: bunx playwright test tests/e2e/pages-base.spec.ts tests/e2e/artifact-delivery.spec.ts tests/e2e/nav-current.spec.ts
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@v4

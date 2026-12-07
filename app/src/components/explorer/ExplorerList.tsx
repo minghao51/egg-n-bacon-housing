@@ -61,15 +61,17 @@ function formatMetricValue(metric: ExplorerMetric, value: number): string {
 }
 
 /**
- * The fieldnote link for one row, with the current property/period carried in
- * the query.
+ * The fieldnote link for one row, carrying the whole explorer selection (R09)
+ * so the return link restores the metric, sort, search, sample threshold and
+ * page the reader was looking at. The list is the default view, so no `?view=`
+ * is written here.
  *
  * The link shape is owned by `areaHref()` in `src/utils/area-links.ts`, which
  * is deliberately free of Node imports so the island can use it directly.
  */
 function rowHref(row: ExplorerRow, selection: ExplorerSelection): string {
   const base = import.meta.env.BASE_URL.replace(/\/$/, "");
-  return `${base}${areaHref(row.slug, selection)}`;
+  return `${base}${areaHref(row.slug, selection, "list")}`;
 }
 
 function rowValue(row: ExplorerRow, metric: ExplorerMetric): number | null {

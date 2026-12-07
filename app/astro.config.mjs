@@ -7,6 +7,8 @@ import { unified } from "@astrojs/markdown-remark";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 
+import { rawGzipPlugin } from "./scripts/vite-raw-bytes.mjs";
+
 const isPagesDeploy = process.env.ASTRO_PAGES === "true";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -356,6 +358,13 @@ export default defineConfig({
   vite: {
     // Read `PUBLIC_*` from the repository-root `.env` (see the note above).
     envDir: "..",
+    // R03/F03: deliver the published `.json.gz` artifacts as stored. Vite's
+    // bundled static middleware labels every `.gz` `Content-Encoding: gzip`, so
+    // a browser inflates the payload before the app hashes it and no pinned
+    // sha256 can match under `astro dev` or `astro preview`. The plugin answers
+    // only `.gz` paths and passes pages, modules and HMR through untouched.
+    // See `scripts/vite-raw-bytes.mjs`.
+    plugins: [rawGzipPlugin()],
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),

@@ -1,16 +1,16 @@
 # CI/CD Pipeline Guide
 
-**Last Updated**: 2026-11-23
+**Last Updated**: 2026-12-04 (R13: evidence trigger, job flows, local mirrors, publication inventory, release/rollback; follow-up sync: R08 gate enforced, dev-mode triage green)
 
 ## Overview
 
 The repository currently uses two active GitHub Actions workflows:
 
-| Workflow   | File                             | Purpose                                                          |
-| ---------- | -------------------------------- | ---------------------------------------------------------------- |
-| CI         | `.github/workflows/ci.yml`       | Python linting, type checking, tests, dependency audits, E2E     |
-| Evidence   | `.github/workflows/evidence.yml` | Read-only evidence-producer drift checks (scheduled + on demand) |
-| Deploy App | `.github/workflows/deploy.yml`   | Build and deploy the Astro app to GitHub Pages                   |
+| Workflow   | File                             | Purpose                                                                         |
+| ---------- | -------------------------------- | ------------------------------------------------------------------------------- |
+| CI         | `.github/workflows/ci.yml`       | Python linting, type checking, tests, dependency audits, E2E                    |
+| Evidence   | `.github/workflows/evidence.yml` | Read-only evidence-producer drift checks (on demand only — `workflow_dispatch`) |
+| Deploy App | `.github/workflows/deploy.yml`   | Build and deploy the Astro app to GitHub Pages                                  |
 
 ## CI Workflow
 
@@ -51,10 +51,17 @@ The CI workflow runs these jobs:
    - validates active docs with `scripts/tools/validate_docs_layout.py`
 7. `e2e`
    - installs app deps with Bun
-   - builds the Astro app (`/` base, via `astro preview`)
-   - runs Playwright against the preview server
-   - the Pages-prefixed spec skips itself here, because this build does not
-     use the `/egg-n-bacon-housing/` base path
+   - builds the Astro app (`/` base) with `bun run build`
+   - serves the built `dist/` with `bun run preview`, which is
+     `scripts/serve-dist.mjs` — the bounded artifact server that answers
+     `.json.gz` with the stored bytes and no `Content-Encoding`
+   - runs the whole suite with
+     `PLAYWRIGHT_SERVER_COMMAND='bun run preview' PLAYWRIGHT_BASE_URL='http://127.0.0.1:4321' bun run test:e2e`,
+     so `tests/e2e/artifact-delivery.spec.ts` proves real transport.
+     `astro preview` cannot be used here: Vite's static middleware labels every
+     `.gz` file `Content-Encoding: gzip` and the browser inflates it
+   - the Pages-prefixed specs skip themselves here, because this build does not
+     use the `/egg-n-bacon-housing/` base path and `PAGES_ORIGIN` is unset
 8. `pages-e2e`
    - installs app deps with Bun 1.2.23 (`--frozen-lockfile`)
    - builds the real GitHub Pages artifact with `bun run build:pages`
@@ -63,10 +70,12 @@ The CI workflow runs these jobs:
      (`git diff --exit-code -- app/public/data/catalog.jsonl.gz`)
    - serves `dist/` under `/egg-n-bacon-housing/` with
      `node scripts/serve-pages-base.mjs` (port 4402, via `bun run serve:pages`)
-   - runs `bunx playwright test tests/e2e/pages-base.spec.ts` with
-     `PAGES_ORIGIN=http://127.0.0.1:4402` and
+   - runs `bunx playwright test tests/e2e/pages-base.spec.ts tests/e2e/artifact-delivery.spec.ts tests/e2e/nav-current.spec.ts`
+     with `PAGES_ORIGIN=http://127.0.0.1:4402` and
      `PAGES_BASE_PATH=/egg-n-bacon-housing`, so the suite runs instead of
-     skipping
+     skipping. `nav-current` asserts the one-page/one-location marker on every
+     route (including the catalog pages); `artifact-delivery` covers raw pack
+     delivery and traversal refusal under the prefix
 
 `pages-e2e` is the release gate for the Pages base path: it is the only job
 that exercises the prefixed build, and the deploy workflow runs the same
@@ -267,11 +276,29 @@ fresh checkout does not have (0 tracked files; the R2 sync carries only
 construction for an input-provisioning gap that is an owner decision — and a
 permanently red gate gets ignored, which is worse than no gate at all.
 
-It therefore runs weekly (`schedule`) and on demand (`workflow_dispatch`). When
-it runs, it either re-measures every ledger or fails loudly with the missing
-inputs named; there is never a silent skip. Once the pipeline layers are
-provisioned for CI, add `push`/`pull_request` triggers to this file to gate
-every change.
+It is **dispatch-only** (`workflow_dispatch`). There is no `schedule` trigger and
+no `push`/`pull_request` trigger. A weekly clock was added, reverted and then
+declined on 2026-11-28: a ledger can only drift when a commit changes a file it
+censes, so the run that matters is the one after a change, not the one after
+seven idle days. Earlier revisions of this guide said "weekly" — that was wrong
+(F20, corrected by R13).
+
+Prerequisites, stated because the job cannot run from a clean checkout:
+`data/pipeline/**` and the derived `data/analysis/**` tables are gitignored and
+the R2 sync carries only `data/manual/**`, so the job restores what R2 can and
+then fails closed with the missing inputs named. Making this a pull-request gate
+would additionally need the sync scope extended to the generated
+analysis/forecast surfaces and the app built, because one producer reads a
+shipped asset from `app/dist`. That provisioning was **declined, not solved**, and
+nothing below assumes it exists.
+
+It is also **not part of the publication gate**: `deploy.yml` does not call it, a
+red evidence run does not block a Pages deployment, and no release conclusion
+should be drawn from whether it has run. The deployment gate is `validate` plus
+the Pages artifact build (see [Deploy Workflow](#deploy-workflow)).
+
+When it runs, it either re-measures every ledger or fails loudly with the missing
+inputs named; there is never a silent skip.
 
 The job:
 
@@ -367,25 +394,37 @@ from, and older than, the drift work above.
 
 File: `.github/workflows/deploy.yml`
 
-The deploy workflow:
+The deploy workflow depends on the same required checks CI runs, so publication
+is gated rather than independent (R02/F02):
 
-1. checks out the repo
-2. installs Bun and Python
-3. installs app dependencies with `bun install --frozen-lockfile`
-4. verifies the required dashboard data files under `app/public/data/`
-5. builds the Astro app with `bun run build` and `ASTRO_PAGES=true` (the Pages build)
-6. asserts the regenerated `app/public/data/catalog.jsonl.gz` did not drift
-7. installs the Playwright Chromium browser
-8. runs the Pages-prefixed Playwright suite against the built `dist/` (port 4402)
-9. verifies `dist/index.html` exists and greps the expected route headings
-10. uploads `app/dist/`
-11. deploys to GitHub Pages (the `deploy` job `needs: build`)
-12. runs a lightweight smoke check against the deployed pages, including the
-    base-prefixed hashed CSS asset
+1. `policy` rejects every ref except `refs/heads/main`, so a manual dispatch from
+   a branch, a tag or a raw SHA cannot publish.
+2. `validate` calls `ci.yml` (`uses: ./.github/workflows/ci.yml`), which is the
+   single definition of the ten required jobs: `lint`, `typecheck`, `security`,
+   `audit-python`, `audit-frontend`, `catalog`, `test`, `frontend`, `e2e`,
+   `pages-e2e`. A failure, a cancellation or an unexpected skip anywhere in that
+   call fails the deployment run; no job on the path sets `continue-on-error`.
+3. `build` asserts `main` and that `git rev-parse HEAD` equals the triggering
+   `GITHUB_SHA`, installs Bun 1.2.23, runs `bun install --frozen-lockfile`,
+   `bun run validate-data`, `ASTRO_PAGES=true bun run build`, asserts the
+   regenerated `app/public/data/catalog.jsonl.gz` did not drift, runs the
+   Pages-prefixed suite against the built `dist/` on port 4402, greps the
+   expected route headings, and uploads `app/dist/` with
+   `actions/upload-pages-artifact`.
+4. `deploy` needs **both** `validate` and `build`, runs in the protected
+   `github-pages` environment, deploys the uploaded artifact, then runs two
+   smoke checks: a `curl` sweep of 17 routes (expected heading per route plus the
+   base-prefixed hashed CSS asset) and
+   `app/tests/e2e/deployed-smoke.spec.ts` with `DEPLOYED_ORIGIN` set, which
+   proves the live host serves the pack as stored bytes (no `Content-Encoding`)
+   with the manifest's size and sha256 and that the explorer hydrates rows from
+   it.
 
-Because the `deploy` job depends on `build`, a failure in the prefixed suite
-or the drift assertion stops publication; the deploy smoke checks remain in
-place and are unchanged.
+`scripts/tools/check_publication_gates.py` asserts that graph statically, and
+`tests/test_publication_gates.py` simulates a failing required job. A pass there
+is **not** evidence that remote branch protection, the `github-pages`
+environment rules or Pages settings are configured: those are remote admin facts,
+and no run of the workflow has been inspected from this working tree.
 
 ## Local Mirrors of CI
 
@@ -424,10 +463,26 @@ App checks:
 ```bash
 cd app
 bun install --frozen-lockfile
+bun run test:unit
+bun run astro check
+bun run validate-data
 bun run build
-bun run test:e2e
+PLAYWRIGHT_SERVER_COMMAND='bun run preview' \
+  PLAYWRIGHT_BASE_URL='http://127.0.0.1:4321' \
+  bunx playwright test
 bun audit   # --json for the machine-readable shape the gate reads
 ```
+
+Run the suite against the built artifact, as CI does. `bun run test:e2e` starts
+`astro dev` instead and is a developer convenience, not release evidence: the six
+pre-existing failures recorded at R03 were triaged and fixed test-only (locators
+scoped past the Astro dev toolbar's shadow root, explicit hydration waits), so it
+now reports **329 passed / 0 failed / 16 skipped** — see
+[the dev-mode triage report](../plans/2026-12-04-dev-mode-triage-report.md). Dev
+mode passing does not make it the release gate; the built-artifact and Pages
+suites are. Build and test the root artifact **before** the Pages artifact:
+`build:pages` overwrites `dist` with the prefixed build, so a root suite started
+afterwards 404s every page.
 
 Pages-prefixed checks (the `pages-e2e` job and the deploy gate):
 
@@ -440,11 +495,178 @@ PLAYWRIGHT_HTML_OPEN=never \
   PLAYWRIGHT_BASE_URL='http://127.0.0.1:4402/egg-n-bacon-housing/' \
   PAGES_ORIGIN='http://127.0.0.1:4402' \
   PAGES_BASE_PATH='/egg-n-bacon-housing' \
-  bunx playwright test tests/e2e/pages-base.spec.ts --workers=2
+  bunx playwright test tests/e2e/pages-base.spec.ts tests/e2e/artifact-delivery.spec.ts tests/e2e/nav-current.spec.ts --workers=2
 ```
 
-Expect `9 passed` and no skipped tests. If the run reports skipped tests,
-`PAGES_ORIGIN` was not set and the base path was not actually covered.
+If the run reports skipped tests, `PAGES_ORIGIN` was not set and the base path
+was not actually covered. The last recorded run of those three specs
+(2026-12-04, R11) reported **27 passed**; that number is a report, not a promise —
+the specs themselves are the contract.
+
+Deployed smoke. The live form needs an approval (spec §6) and a deployed origin;
+the local form proves the procedure without contacting a host:
+
+```bash
+cd app
+bun run build:pages
+bun run serve:pages &
+DEPLOYED_ORIGIN='http://127.0.0.1:4402/egg-n-bacon-housing/' \
+  bunx playwright test tests/e2e/deployed-smoke.spec.ts
+```
+
+The last recorded local run of that spec (R03) passed 3 tests, and its negative
+control against `bunx astro preview` failed with `[TRANSPORT]` and `[HYDRATION]`,
+so the smoke does distinguish a decoding host from a correct one. Running it
+against production is `DEPLOYED_ORIGIN='https://minghao51.github.io/egg-n-bacon-housing/'`
+with the same spec — approval-gated, and not performed by this programme.
+
+## Publication inventory gate (enforced, R08/F10)
+
+`scripts/tools/public_inventory.py` inventories the published surface
+(`app/public/data` plus the built `dist`) and scans the decoded JSON/JSONL/GeoJSON
+text in both trees for credential shapes and person-level field names. Since the
+owner approval of 2026-12-04 it is an **approved, enforcing gate**, wired into the
+`e2e` job (immediately after `bun run build`) and into the deploy `build` job as
+the last step before `actions/upload-pages-artifact`. The deploy and CI jobs
+provision the interpreter with `astral-sh/setup-uv@v6`; the scanner is
+stdlib-only, so `--no-project` installs no project dependencies.
+
+```bash
+# the exact command CI and deploy run (stdlib only, no project install)
+uv run --no-project --python 3.12 python scripts/tools/public_inventory.py
+
+# report-only: an unsettled violation is printed WOULD-FAIL and not enforced
+uv run python scripts/tools/public_inventory.py --report-only
+
+# focused tests
+uv run pytest tests/test_public_inventory.py --no-cov -q
+```
+
+The tool needs a built `app/dist`; without one it reports `tree-missing` and
+fails, so run `bun run build` first. The inventory itself is
+`scripts/tools/public_inventory_allowlist.json`, whose `approval.status` is
+`approved` (approved 2026-12-04). Current state on the real tree:
+
+- Enforcing mode exits `0` with `STATUS: PASS`: the 26 `person-field-key`
+  findings are suppressed by the two approved exceptions and disclosed as 26
+  `EXEMPT` lines (13 per tree), with zero `FAIL` lines. A missing or non-approved
+  approval block is a **configuration error** (exit `2`), so the gate cannot be
+  repurposed onto an unapproved inventory.
+- The exceptions cover parquet **column names** inside `data/catalog.jsonl.gz`
+  (`block`, `street_name`, `address`, `postal_code`, `telephone_no`,
+  `email_address`) and no row values. They are scoped to the `.parquet.columns`
+  and `.schema.fields` JSON-path subtrees on a **segment boundary**, owned by
+  `scripts/generate_catalog.py (data platform)`, and expire **2027-06-04**. After
+  expiry they suppress nothing and the run fails closed with an
+  `expired-exception` incompleteness in **both** modes.
+- Report-only mode also reports `STATUS: PASS` today, for the same reason no
+  violation is left unexcepted. It only diverges once a genuine violation
+  appears: then it prints `WOULD FAIL — … not enforced` and exits `0`, while
+  enforcing mode exits `1`. It is a preview switch, not a second gate.
+- Unscannable or skipped data (malformed or oversized gzip, a missing `dist`
+  tree, a symlinked entry) is `INCOMPLETE` and exits non-zero in both modes, so
+  an unread file is never counted as clean.
+
+Two caveats belong with the gate. The scanner is a **high-confidence heuristic**:
+it mitigates accidental disclosure, it does not prove none can occur, and the 55
+binary research assets are hashed rather than content-inspected. And the gate has
+been proven only **locally**, with the exact command above: no GitHub Actions run
+has executed it, so its remote behaviour is unverified. Read
+[the R08 report](../plans/2026-12-04-r08-implementation-report.md) before changing
+the allowlist — a new file, a reshaped generation set or a new artifact asset type
+needs a reviewed inventory diff and re-approval, and the two exceptions need
+re-approval at their expiry.
+
+## Release and rollback
+
+Read this together with
+[R13 acceptance matrix](../plans/2026-12-04-r13-acceptance-matrix.md), which
+records every finding's disposition and every open approval.
+
+### What is verified, and what is not
+
+Three different kinds of evidence exist and must not be conflated:
+
+| Evidence                                                                          | Current state                                                                                                                                                                                                                                                           |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local build, unit, Astro check, `validate-data`, root and Pages Playwright suites | Produced per slice on the working tree; see the R01–R12 reports                                                                                                                                                                                                         |
+| Remote CI execution of the gate graph                                             | Not inspected. The graph is asserted statically by `check_publication_gates.py` and by unit tests; no workflow run from this working tree was reviewed                                                                                                                  |
+| Deployed smoke against the live host                                              | Not run by this programme. The last recorded in-repo live probe is 2026-11-27/28 for `830c418`/`cca4865` ([next-stage handoff](../plans/master-audit-2026-11-23/04-next-stage-handoff.md)); the live revision today is a remote fact and must be re-probed, not assumed |
+| Rollback                                                                          | Mechanism rehearsed 2026-11-28 (see below); no rollback has been executed against the live host, and none was executed for this working tree                                                                                                                            |
+
+Nothing in this repository establishes that the current working tree has been
+committed, deployed or probed live. Treat "deployed" as unverified until a
+`deployed-smoke` run against the live origin is recorded with its approval.
+
+### Identifying the previous artifact and revision
+
+A rollback needs three identities recorded before, not after, an incident: the
+previous `main` commit SHA, the deploy workflow run id, and the Pages artifact
+that run uploaded.
+
+```bash
+# the last successful deploy runs: run id, commit SHA, conclusion, time
+gh run list --workflow=deploy.yml --limit 5 --json databaseId,headSha,conclusion,createdAt
+
+# the artifact that run uploaded, by name
+gh api repos/{owner}/{repo}/actions/runs/<run-id>/artifacts \
+  --jq '.artifacts[] | select(.name=="github-pages") | {id, name, size_in_bytes, expired, created_at}'
+```
+
+Record: the previous `main` commit SHA, the deploy workflow run id, and the
+`id` of the `github-pages` artifact from the `build` job's run — that is what
+`actions/deploy-pages` publishes.
+`actions/upload-pages-artifact@v3` names it `github-pages` unless a `name` input
+overrides the default, and the step in `.github/workflows/deploy.yml` sets none,
+so the filter above matches; re-read that step before reusing the filter if the
+workflow changes. `gh run view <run-id> --json jobs` returns each **job's**
+`databaseId`, which is a job id, not an artifact — use it to find the `build` job
+if you need its logs, never as the artifact identity. If the artifact reports
+`expired: true`, retention has passed and the durable identity is the commit SHA
+alone.
+
+These commands are documented, not executed by this programme: no workflow run,
+artifact or live host was queried. The published artifact is derived from git —
+there is no database or session state — so the previous revision fully determines
+the previous artifact.
+
+### Rollback procedure
+
+Owner decision 2026-11-28: **rollback is `git revert` on `main`.**
+
+```bash
+git revert --no-edit <bad-sha>      # one revert per offending commit
+git push origin main               # triggers the full gate and a fresh deploy
+```
+
+Two mechanisms do **not** work and were measured, so do not reach for them:
+
+- `gh workflow run deploy.yml --ref <commit-sha>` fails with
+  `HTTP 422: No ref found` — a commit SHA is not a ref.
+- Dispatching from a tag fails in the protected environment: the `github-pages`
+  deployment branch policy allows `main` only, so `deploy` is rejected before it
+  runs a step. The 2026-11-28 rehearsal (tag on `830c418`, run `46098745166`)
+  produced exactly that — `build` succeeded, `deploy` failed after 2 s having run
+  zero steps, and production stayed on `cca4865` and answered `200` afterwards.
+
+What that rehearsal establishes: the redispatch paths are unavailable and the
+environment policy protects production. What it does **not** establish: that a
+`git revert` rollback restores service, because a revert has never been used as a
+rollback against the live host. Any rehearsal or deploy needs explicit approval;
+do not record one as done because this section exists.
+
+After the revert's deploy run goes green, run the host smoke checks that the
+`deploy` job runs, against the live origin:
+
+```bash
+cd app
+DEPLOYED_ORIGIN='https://minghao51.github.io/egg-n-bacon-housing/' \
+  bunx playwright test tests/e2e/deployed-smoke.spec.ts
+```
+
+Plus the route sweep from `.github/workflows/deploy.yml` (17 routes, expected
+heading per route) and the base-prefixed hashed CSS asset check. A returning
+`200` on `/` alone is not a rollback confirmation.
 
 ## Notes
 

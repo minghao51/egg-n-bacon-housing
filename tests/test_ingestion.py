@@ -33,6 +33,13 @@ def _get_ingestion_module():
     return ingestion
 
 
+def _get_datagov_module():
+    """The ``ingestion.datagov`` submodule, typed for submodule attribute access."""
+    from egg_n_bacon_housing.components.ingestion import datagov
+
+    return datagov
+
+
 def _get_macro_module():
     from egg_n_bacon_housing.components.ingestion import macro
 
@@ -204,7 +211,7 @@ class TestBronzeLayer:
         from egg_n_bacon_housing.adapters import datagovsg
 
         def fake_fetch(_base_url, resource_id, use_cache=False):
-            if resource_id == ingestion.macro.GDP_RESOURCE_ID:
+            if resource_id == _get_macro_module().GDP_RESOURCE_ID:
                 return pd.DataFrame(
                     [
                         {
@@ -236,7 +243,7 @@ class TestBronzeLayer:
         from egg_n_bacon_housing.adapters import datagovsg
 
         def fake_fetch(_base_url, resource_id, use_cache=False):
-            if resource_id == ingestion.macro.WAGE_GROWTH_RESOURCE_ID:
+            if resource_id == _get_macro_module().WAGE_GROWTH_RESOURCE_ID:
                 return pd.DataFrame(
                     [{"metric": "ignored", "DataSeries": "Overall Economy", "2025": "4.5"}]
                 )
@@ -261,7 +268,7 @@ class TestBronzeLayer:
         from egg_n_bacon_housing.adapters import datagovsg
 
         def fake_fetch(_base_url, resource_id, use_cache=False):
-            if resource_id == ingestion.macro.CPI_RESOURCE_ID:
+            if resource_id == _get_macro_module().CPI_RESOURCE_ID:
                 return pd.DataFrame(
                     [
                         {"DataSeries": "All Items", "2026Jan": "101.0", "2026Feb": "102.0"},
@@ -288,7 +295,7 @@ class TestBronzeLayer:
         from egg_n_bacon_housing.adapters import datagovsg
 
         def fake_fetch(_base_url, resource_id, use_cache=False):
-            if resource_id == ingestion.macro.CPI_RESOURCE_ID:
+            if resource_id == _get_macro_module().CPI_RESOURCE_ID:
                 # Pivot whose label matches no value filter -> empty melt.
                 return pd.DataFrame(
                     [
@@ -324,7 +331,7 @@ class TestBronzeLayer:
 
         monkeypatch.setattr(datagovsg, "fetch_datagovsg_dataset", raise_network)
 
-        with caplog.at_level(logging.WARNING, logger=ingestion.macro.logger.name):
+        with caplog.at_level(logging.WARNING, logger=_get_macro_module().logger.name):
             result = ingestion.raw_macro_data(bronze_dir=tmp_path)
 
         assert isinstance(result, dict)
@@ -432,7 +439,7 @@ class TestBronzeLayer:
             try:
                 # Hold each fetch open briefly so sibling workers provably overlap.
                 time.sleep(0.1)
-                if resource_id == ingestion.macro.GDP_RESOURCE_ID:
+                if resource_id == _get_macro_module().GDP_RESOURCE_ID:
                     raise requests.ConnectionError("gdp endpoint down")
                 return self._valid_raw_frame(ingestion, resource_id)
             finally:
@@ -441,7 +448,7 @@ class TestBronzeLayer:
 
         monkeypatch.setattr(datagovsg, "fetch_datagovsg_dataset", fake_fetch)
 
-        with caplog.at_level(logging.WARNING, logger=ingestion.macro.logger.name):
+        with caplog.at_level(logging.WARNING, logger=_get_macro_module().logger.name):
             result = ingestion.raw_macro_data(bronze_dir=tmp_path)
 
         # The macro sources really were fetched concurrently, not serially.
@@ -485,7 +492,7 @@ class TestBronzeLayer:
         from egg_n_bacon_housing.adapters import datagovsg
 
         def fake_fetch(_base_url, resource_id, use_cache=False):
-            if resource_id == ingestion.macro.HDB_RPI_RESOURCE_ID:
+            if resource_id == _get_macro_module().HDB_RPI_RESOURCE_ID:
                 raise TypeError("unexpected frame shape - programming defect")
             return pd.DataFrame([{"DataSeries": "All Items", "2026Jan": "101.0"}])
 
@@ -858,9 +865,7 @@ class TestRawShoppingMallsMP25:
     """Test the URA MP25 mall layer as the primary malls source."""
 
     def test_builds_centroids_and_filters_classification(self):
-        ingestion = _get_ingestion_module()
-
-        result = ingestion.datagov._malls_from_mp25_geojson(_mp25_malls_geojson())
+        result = _get_datagov_module()._malls_from_mp25_geojson(_mp25_malls_geojson())
 
         assert len(result) == 2
         assert (result["name"] == "").all()
@@ -874,7 +879,7 @@ class TestRawShoppingMallsMP25:
         from egg_n_bacon_housing.utils.geocoding import InMemoryGeocoder
 
         monkeypatch.setattr(
-            ingestion.datagov.datagovsg,
+            _get_datagov_module().datagovsg,
             "fetch_datagovsg_geojson",
             lambda *a, **kw: _mp25_malls_geojson(),
         )
@@ -891,7 +896,9 @@ class TestRawShoppingMallsMP25:
             calls["n"] += 1
             return {}
 
-        monkeypatch.setattr(ingestion.datagov.datagovsg, "fetch_datagovsg_geojson", counting_fetch)
+        monkeypatch.setattr(
+            _get_datagov_module().datagovsg, "fetch_datagovsg_geojson", counting_fetch
+        )
         again = ingestion.raw_shopping_malls(bronze_dir=tmp_path, geocoder=InMemoryGeocoder({}))
 
         assert calls["n"] == 0
@@ -902,7 +909,7 @@ class TestRawShoppingMallsMP25:
         from egg_n_bacon_housing.utils.geocoding import InMemoryGeocoder
 
         monkeypatch.setattr(
-            ingestion.datagov.datagovsg,
+            _get_datagov_module().datagovsg,
             "fetch_datagovsg_geojson",
             lambda *a, **kw: {"features": []},
         )
@@ -920,7 +927,7 @@ class TestRawShoppingMallsMP25:
         def boom(*a, **kw):
             raise DatasetFetchError("network down")
 
-        monkeypatch.setattr(ingestion.datagov.datagovsg, "fetch_datagovsg_geojson", boom)
+        monkeypatch.setattr(_get_datagov_module().datagovsg, "fetch_datagovsg_geojson", boom)
 
         result = ingestion.raw_shopping_malls(bronze_dir=tmp_path, geocoder=InMemoryGeocoder({}))
 
@@ -1008,7 +1015,7 @@ class TestEmptyBronzeCacheIsAMiss:
         pd.DataFrame().to_parquet(tmp_path / "raw_wiki_shopping_mall.parquet", index=False)
         pd.DataFrame().to_parquet(tmp_path / "raw_wiki_shopping_mall_geocoded.parquet", index=False)
         monkeypatch.setattr(
-            ingestion.datagov.datagovsg,
+            _get_datagov_module().datagovsg,
             "fetch_datagovsg_geojson",
             lambda *a, **kw: _mp25_malls_geojson(),
         )
@@ -1549,7 +1556,7 @@ class TestBronzeFetchMetadataWiring:
         from egg_n_bacon_housing.adapters import datagovsg
 
         def fake_fetch(_base_url, resource_id, use_cache=False):
-            if resource_id == ingestion.macro.CPI_RESOURCE_ID:
+            if resource_id == _get_macro_module().CPI_RESOURCE_ID:
                 return pd.DataFrame([{"DataSeries": "All Items", "2026Jan": "101.0"}])
             return pd.DataFrame()
 
@@ -1583,7 +1590,7 @@ class TestBronzeFetchMetadataWiring:
         from egg_n_bacon_housing.utils.geocoding import InMemoryGeocoder
 
         monkeypatch.setattr(
-            ingestion.datagov.datagovsg,
+            _get_datagov_module().datagovsg,
             "fetch_datagovsg_geojson",
             lambda *a, **kw: _mp25_malls_geojson(),
         )
@@ -1770,7 +1777,7 @@ class TestAmenityParseCache:
         geojson = _get_geojson_module()
         external = tmp_path / "external"
         _seed_hawker_geojson(external)
-        pd.DataFrame(columns=["name", "lat", "lon", "amenity_type"]).to_parquet(
+        pd.DataFrame(columns=pd.Index(["name", "lat", "lon", "amenity_type"])).to_parquet(
             external / self.CACHE_NAME, index=False
         )
         calls = _spy_amenity_parser(monkeypatch, geojson)
@@ -1940,7 +1947,7 @@ class TestCentralizedBronzeCacheHelpers:
         )
 
         assert len(result) == 1
-        assert result["lat"].isna().all()
+        assert bool(result["lat"].isna().all())
         assert not (tmp_path / "raw_green_mark_buildings_geocoded.parquet").exists()
         assert not (tmp_path / "bronze_manifest.json").exists()
 

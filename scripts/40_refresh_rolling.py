@@ -47,13 +47,17 @@ from egg_n_bacon_housing.config import Settings
 from egg_n_bacon_housing.config import settings as app_settings
 from egg_n_bacon_housing.pipeline import run_pipeline
 
-# manifest_age_days is the same age arithmetic warn_if_stale uses, so
+# bronze_staleness is the same classification warn_if_stale uses, so
 # --stale-only selection can never drift from the warnings the pipeline itself
-# emits; _load_manifest only discriminates the no-entry case in is_stale.
+# emits; _load_manifest only discriminates the missing-parquet case.
 from egg_n_bacon_housing.utils.bronze import (  # noqa: E402
+    FUTURE_FETCH_SKEW_DAYS,
+    NO_MANIFEST_ENTRY,
     STALE_WARN_DAYS,
+    UNREADABLE_FETCHED_AT,
     _load_manifest,
-    manifest_age_days,
+    bronze_staleness,
+    manifest_fetch_age,
     refresh_all,
     refresh_bronze,
 )
@@ -75,22 +79,17 @@ def rolling_patterns() -> list[str]:
 
 
 def is_stale(bronze_dir: Path, name: str, max_age_days: int) -> bool:
-    """Whether ``name`` is past its staleness threshold, mirroring warn_if_stale.
+    """Whether ``name`` needs a refresh, mirroring ``warn_if_stale`` exactly.
 
-    A missing manifest entry counts as stale only when the parquet exists
-    (fetched before the manifest tracked metadata — warn_if_stale warns for
-    exactly this case); an unreadable ``fetched_at`` counts as stale so the
-    next refresh re-records it.
+    Delegates to the shared ``bronze_staleness`` classifier, so a warning and a
+    refresh decision can never disagree. A stale age always needs a refresh.
+    An *unknown* age also does — a missing manifest entry with an existing
+    parquet (data predates the manifest), an unreadable ``fetched_at``, or a
+    ``fetched_at`` implausibly in the future — because one refresh re-records
+    the timestamp; unknown is never treated as fresh. A dataset that was never
+    fetched (no entry, no parquet) is an empty install, not stale.
     """
-    age_days = manifest_age_days(bronze_dir, name)
-    if age_days is not None:
-        return age_days > max_age_days
-    if _load_manifest(bronze_dir).get(name) is None:
-        # No manifest entry: stale only when the parquet exists (data predates
-        # the manifest — warn_if_stale warns for exactly this case).
-        return (bronze_dir / f"{name}.parquet").exists()
-    # Unreadable fetched_at: stale so the next refresh re-records it.
-    return True
+    return bronze_staleness(bronze_dir, name, max_age_days).needs_refresh
 
 
 def stale_names(bronze_dir: Path) -> list[str]:
@@ -147,14 +146,17 @@ def _matching_files(bronze_dir: Path, pattern: str) -> list[Path]:
 
 
 def _age_description(bronze_dir: Path, name: str) -> str:
-    entry = _load_manifest(bronze_dir).get(name)
-    if entry is None:
+    age = manifest_fetch_age(bronze_dir, name)
+    if age.problem == NO_MANIFEST_ENTRY:
         return "no manifest entry (fetched before fetch metadata was tracked)"
-    age_days = manifest_age_days(bronze_dir, name)
-    if age_days is None:
-        return "unreadable manifest fetched_at"
-    source = entry.get("source", "unknown")
-    return f"fetched {age_days:.0f} day(s) ago from '{source}'"
+    if age.problem == UNREADABLE_FETCHED_AT:
+        return "unreadable manifest fetched_at (age unknown)"
+    if age.problem is not None:
+        return (
+            f"fetched_at {age.ahead_days:.1f} day(s) in the future "
+            f"(tolerance {FUTURE_FETCH_SKEW_DAYS:.0f} day(s); age unknown)"
+        )
+    return f"fetched {age.age_days:.0f} day(s) ago from '{age.source or 'unknown'}'"
 
 
 def log_refresh_plan(bronze_dir: Path, *, stale_only: bool, everything: bool) -> None:

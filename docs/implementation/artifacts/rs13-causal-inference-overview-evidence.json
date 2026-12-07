@@ -1,6 +1,6 @@
 {
   "artefactNameScan": {
-    "filesWalked": 17731,
+    "filesWalked": 17732,
     "housingPolicyDatesFileMatches": 0,
     "matchBasis": "case-insensitive substring match on file NAMES only; contents are not read",
     "matches": {
@@ -72,7 +72,7 @@
   "codeScan": {
     "diDRditPythonFileCount": 0,
     "meaning": "a count of scan-eligible .py files whose text carries DiD/RDiT tokens, under the declared roots and exclusions. Zero here supports the frozen text's own retirement sentence for THIS checkout's supported surface; it is not a claim about any other machine, history or branch",
-    "pythonFilesScanned": 54,
+    "pythonFilesScanned": 56,
     "pythonFilesWithTokenMatches": [],
     "tokens": [
       "DiD",

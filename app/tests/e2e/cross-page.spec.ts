@@ -172,7 +172,9 @@ test.describe("Accessibility", () => {
 
   test("should have heading hierarchy", async ({ page }) => {
     await page.goto("/dashboard");
-    const h1 = page.locator("h1");
+    // Scoped to `main`: the Astro dev toolbar's shadow root also carries `h1`s
+    // under `astro dev`.
+    const h1 = page.locator("main h1");
     await expect(h1).toBeVisible();
   });
 

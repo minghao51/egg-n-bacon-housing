@@ -509,11 +509,15 @@ export default function MarketOverviewDashboard({
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <div className="flex items-center gap-2">
+            <div
+              role="group"
+              aria-label="Period"
+              className="flex min-w-0 flex-wrap items-center gap-2"
+            >
               <span className="text-sm font-medium text-muted-foreground">
                 Period:
               </span>
-              <div className="flex space-x-1 rounded-md bg-muted p-1">
+              <div className="flex flex-wrap gap-1 rounded-md bg-muted p-1">
                 {ERA_FILTERS.map((filter) => (
                   <button
                     key={filter.id}
@@ -532,11 +536,15 @@ export default function MarketOverviewDashboard({
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div
+              role="group"
+              aria-label="Type"
+              className="flex min-w-0 flex-wrap items-center gap-2"
+            >
               <span className="text-sm font-medium text-muted-foreground">
                 Type:
               </span>
-              <div className="flex space-x-1 rounded-md bg-muted p-1">
+              <div className="flex flex-wrap gap-1 rounded-md bg-muted p-1">
                 {PROPERTY_TYPE_FILTERS.map((filter) => (
                   <button
                     key={filter.id}
@@ -627,36 +635,50 @@ export default function MarketOverviewDashboard({
             <code className="font-mono">dashboard_overview.distributions</code>.
           </p>
           <ClientChart className="h-[300px]">
-            <ResponsiveContainer width="100%" height="100%" minWidth={100}>
-              <PieChart>
-                <Pie
-                  data={propertyTypeData}
-                  cx="50%"
-                  cy="50%"
-                  labelLine={false}
-                  label={({ name, percent }) =>
-                    `${name} ${((percent || 0) * 100).toFixed(0)}%`
-                  }
-                  outerRadius={100}
-                  fill={SINGLE_SERIES}
-                  dataKey="value"
-                >
-                  {propertyTypeData.map((entry) => (
-                    <Cell
-                      key={`cell-${entry.name}`}
-                      fill={propertyColour(entry.name)}
+            {({ width }) => {
+              // The outside labels need room beside the ring. Below ~420px the
+              // ring is scaled down and the labels are omitted instead of being
+              // clipped mid-word by the column: the same counts are in the
+              // "View as a table" disclosure directly below, and the chart is
+              // decorative. The ring itself always fits the column (R11
+              // follow-up B — 320px reflow, no clipped or hidden provenance).
+              const showLabels = width >= 420;
+              return (
+                <ResponsiveContainer width="100%" height="100%" minWidth={100}>
+                  <PieChart>
+                    <Pie
+                      data={propertyTypeData}
+                      cx="50%"
+                      cy="50%"
+                      labelLine={false}
+                      label={
+                        showLabels
+                          ? ({ name, percent }) =>
+                              `${name} ${((percent || 0) * 100).toFixed(0)}%`
+                          : false
+                      }
+                      outerRadius={showLabels ? 100 : "55%"}
+                      fill={SINGLE_SERIES}
+                      dataKey="value"
+                    >
+                      {propertyTypeData.map((entry) => (
+                        <Cell
+                          key={`cell-${entry.name}`}
+                          fill={propertyColour(entry.name)}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "hsl(var(--card))",
+                        borderColor: "hsl(var(--border))",
+                      }}
+                      itemStyle={{ color: "hsl(var(--foreground))" }}
                     />
-                  ))}
-                </Pie>
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "hsl(var(--card))",
-                    borderColor: "hsl(var(--border))",
-                  }}
-                  itemStyle={{ color: "hsl(var(--foreground))" }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
+                  </PieChart>
+                </ResponsiveContainer>
+              );
+            }}
           </ClientChart>
           {/* The chart is decorative; these are the numbers it encodes. */}
           <details className="mt-4 text-sm">

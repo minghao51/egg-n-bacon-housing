@@ -55,18 +55,13 @@ def test_resolve_data_path_and_layer_dir(tmp_path):
 
 def test_legacy_dirs_removed():
     """Legacy paths removed in favor of layer_dirs."""
-    with pytest.raises(AttributeError):
-        _ = settings.parquets_dir
-    with pytest.raises(AttributeError):
-        _ = settings.l0_dir
-    with pytest.raises(AttributeError):
-        _ = settings.l1_dir
-    with pytest.raises(AttributeError):
-        _ = settings.l2_dir
-    with pytest.raises(AttributeError):
-        _ = settings.l3_dir
-    with pytest.raises(AttributeError):
-        _ = settings.l5_dir
+    legacy_attrs = ("parquets_dir", "l0_dir", "l1_dir", "l2_dir", "l3_dir", "l5_dir")
+    for legacy in legacy_attrs:
+        # Absence declared to the type checker, then the runtime contract checked
+        # by attribute access: a name that is not a declared field must raise.
+        assert legacy not in Settings.model_fields
+        with pytest.raises(AttributeError):
+            getattr(settings, legacy)
 
 
 def test_pipeline_cache_settings():
@@ -157,7 +152,7 @@ def test_custom_nested_layer_paths_are_preserved(tmp_path):
 
     configured = Settings(
         data_path=str(tmp_path),
-        layer_dirs={"bronze": "custom/raw/bronze", "silver": "custom/clean/silver"},
+        layer_dirs=LayerDirs(bronze="custom/raw/bronze", silver="custom/clean/silver"),
     )
     assert configured.layer_dir("bronze") == tmp_path / "pipeline" / "custom/raw/bronze"
 
@@ -167,7 +162,7 @@ def test_absolute_layer_path_is_supported_by_writer(tmp_path):
     from egg_n_bacon_housing.utils.layer_writer import build_writer
 
     external = tmp_path / "external-gold"
-    configured = Settings(data_path=str(tmp_path), layer_dirs={"gold": str(external)})
+    configured = Settings(data_path=str(tmp_path), layer_dirs=LayerDirs(gold=str(external)))
     writer = build_writer(configured, tmp_path / "pipeline")
 
     assert (
@@ -218,7 +213,7 @@ def test_build_writer_threads_configured_layer_dirs(tmp_path):
 
     configured = Settings(
         data_path=str(tmp_path),
-        layer_dirs={"silver": "custom/silver"},
+        layer_dirs=LayerDirs(silver="custom/silver"),
     )
     writer = build_writer(configured, tmp_path / "pipeline")
 

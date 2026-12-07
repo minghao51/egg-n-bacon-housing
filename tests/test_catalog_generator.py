@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Annotated
 
 import pytest
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, create_model
 
 pytestmark = pytest.mark.unit
 
@@ -22,8 +22,11 @@ def _load_generator():
     spec = importlib.util.spec_from_file_location(
         "generate_catalog", _SCRIPTS / "generate_catalog.py"
     )
-    mod = importlib.util.module_from_spec(spec)
+    # Narrow before use: `spec_from_file_location` is Optional, and a missing
+    # spec loader must fail here rather than inside `module_from_spec`.
+    assert spec is not None
     assert spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 
@@ -80,10 +83,14 @@ class TestIsNullable:
         assert gen._is_nullable(_M.model_fields["x"]) is False
 
     def test_default_none_is_nullable(self, gen):
-        class _M(BaseModel):
-            x: int = Field(default=None)
+        # The class-body form of this fixture (`x: int = Field(default=None)`)
+        # declares an `int` field defaulting to `None` -- a real-world sloppy
+        # schema, but one a type checker must reject. The dynamic API builds the
+        # identical `FieldInfo` (annotation `int`, default `None`) without an
+        # ill-typed declaration, so the helper's default-None branch stays covered.
+        model = create_model("_M", x=(int, None))
 
-        assert gen._is_nullable(_M.model_fields["x"]) is True
+        assert gen._is_nullable(model.model_fields["x"]) is True
 
 
 # ---------------------------------------------------------------------------

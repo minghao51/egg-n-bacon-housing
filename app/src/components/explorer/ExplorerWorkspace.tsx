@@ -46,15 +46,13 @@ import {
   buildExplorerDataset,
   type ExplorerDataset,
 } from "@/utils/observed-rows";
-import {
-  type ReleaseCheck,
-  type ReleaseStatus,
-} from "@/utils/release-manifest";
+import { type ReleaseStatus } from "@/utils/release-manifest";
 import ExplorerSettings, {
   explorerPeriodGroups,
   type ExplorerPeriodGroup,
 } from "./ExplorerSettings";
 import ExplorerView, {
+  EXPLORER_RESULTS_ID,
   EXPLORER_VIEW_QUERY_KEY,
   parseExplorerView,
   serializeExplorerView,
@@ -178,27 +176,18 @@ export default function ExplorerWorkspace({
   // in this request, so nothing is rendered from an unverified response.
   const packLoad = useObservedPack();
 
-  const check = release.check;
-  if (check === null) {
-    return (
-      <p
-        role="status"
-        className="mt-8 rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground"
-      >
-        Checking whether the published assets share one generation&hellip;
-        National comparison is withheld until that is known.
-      </p>
-    );
-  }
-
-  const ready: VerifiedReleaseLoad & { check: ReleaseCheck } = {
-    ...release,
-    check,
-  };
-
+  //
+  // The two sources are independent (R09/F18). The legacy release check used to
+  // gate this whole render, so a slow, unavailable or stalled
+  // `dashboard-release.json`/`map_metrics` request withheld a published v2
+  // window it had nothing to do with. The selection and its view now mount
+  // immediately, and the *selected window* decides which verification it waits
+  // for: a legacy era waits for its own authoritative pair, a published window
+  // waits only for the verified pack. `check` is therefore nullable here, and
+  // `null` means "not known yet", never "unavailable".
   return (
     <ExplorerData
-      release={ready}
+      release={release}
       packLoad={packLoad}
       publishedWindows={publishedWindows}
       observedCutoff={observedCutoff}
@@ -216,7 +205,8 @@ function ExplorerData({
   observedDefault,
   previousDefault,
 }: {
-  release: VerifiedReleaseLoad & { check: ReleaseCheck };
+  /** Legacy release identity and its payloads; `check` is `null` while unknown. */
+  release: VerifiedReleaseLoad;
   packLoad: PackLoad | null;
   publishedWindows: WindowsByType | null;
   observedCutoff: { cutoffMonth: string; generation: string } | null;
@@ -271,17 +261,22 @@ function ExplorerData({
     );
   }, [defaultPeriodId]);
 
-  const releaseStatus: ReleaseStatus = releaseCheck.status;
+  //
+  // `null` means "not verified yet" and is deliberately not folded into
+  // `unverified`: a pending check proves nothing about compatibility, and the
+  // legacy rendering below reports it as its own gate (R09/F18).
+  const releaseStatus: ReleaseStatus | null = releaseCheck?.status ?? null;
 
   const period = selection.period;
   const legacyPeriod = isLegacyPeriod(period) ? period : null;
 
-  // The legacy builder only runs for a legacy era; a published period never
-  // falls back to `map_metrics`. Both builders share `finaliseExplorerRows`,
-  // so ordering, the sample threshold and the search behave identically.
+  // The legacy builder only runs for a legacy era, and only once the payload
+  // whose digest was checked is in hand; a published period never falls back
+  // to `map_metrics`. Both builders share `finaliseExplorerRows`, so ordering,
+  // the sample threshold and the search behave identically.
   const legacyDataset = useMemo(
     () =>
-      legacyPeriod === null
+      legacyPeriod === null || mapMetricsData === null
         ? null
         : buildExplorerDataset({
             mapMetrics: mapMetricsData,
@@ -322,43 +317,99 @@ function ExplorerData({
   );
 
   /**
-   * What the selected window resolves to. `unavailable` is a first-class
-   * state: an unpublished id is reported with the id and the published list,
-   * not replaced by another window's numbers.
+   * What the selected window resolves to.
+   *
+   * `unavailable` is a first-class state: an unpublished id is reported with the
+   * id and the published list, not replaced by another window's numbers.
+   *
+   * The legacy and v2 families resolve independently (R09/F18): a legacy era
+   * waits only for the `map_metrics`/`dashboard_overview` pair whose digests it
+   * must check, and a published window waits only for the verified pack. Neither
+   * one can report the other's progress or failure as its own.
    */
   type WindowView =
     | { state: "ready"; dataset: ExplorerDataset }
-    | { state: "pending"; message: string }
-    | { state: "unavailable"; message: string };
+    | { state: "pending"; title: string; message: string }
+    | { state: "unavailable"; title: string; message: string }
+    | { state: "error"; title: string; message: string };
 
-  let windowView: WindowView;
-  if (legacyDataset !== null) {
-    windowView = { state: "ready", dataset: legacyDataset };
-  } else if (packLoad === null) {
-    windowView = {
+  const legacyTitle = `${period} is not available in this build`;
+
+  function legacyWindow(): WindowView {
+    if (legacyDataset !== null) {
+      return { state: "ready", dataset: legacyDataset };
+    }
+    // The era is a legacy id, so the pack is irrelevant here whatever it says.
+    //
+    // A hash/generation disagreement is its own state: it proves the pair is
+    // mixed, which is a different fact from "not verified yet" and from "could
+    // not be read". No payload survives a mismatch, so no area row is drawn
+    // from it either — only the reason, in the wording this screen has always
+    // used.
+    if (releaseCheck !== null && releaseCheck.status === "mismatch") {
+      return {
+        state: "unavailable",
+        title:
+          "Assets do not share one publication generation; national comparison withheld",
+        message: `The published release manifest does not match the bytes served for map_metrics or dashboard_overview, so ${period} is not shown from them and no national figure is computed from these area values. ${releaseCheck.mismatches[0] ?? ""}`.trim(),
+      };
+    }
+    if (release.error !== null) {
+      return {
+        state: "error",
+        title: "The observed transaction data could not be loaded",
+        message: release.error,
+      };
+    }
+    return {
       state: "pending",
-      message: `Verifying the published ${period} window against its manifest\u2026`,
+      title: `Reading the published ${period} era from map_metrics`,
+      message:
+        "The historical eras read map_metrics and dashboard_overview, and both are verified before any figure is shown. The published windows below do not depend on them.",
     };
-  } else if (packLoad.state === "absent") {
-    windowView = {
-      state: "unavailable",
-      message: `This build publishes no verified observed-period pack, so ${period} cannot be shown here. The historical windows below still resolve from map_metrics.`,
-    };
-  } else if (packLoad.state === "invalid") {
-    windowView = {
-      state: "unavailable",
-      message: `The published observed-period pack did not verify (${packLoad.errors.join("; ")}), so ${period} is not shown. The historical windows below still resolve from map_metrics.`,
-    };
-  } else if (packResult !== null && !packResult.ok) {
-    windowView = { state: "unavailable", message: packResult.reason };
-  } else if (packResult !== null && packResult.ok) {
-    windowView = { state: "ready", dataset: packResult.dataset };
-  } else {
-    windowView = {
+  }
+
+  function packWindow(): WindowView {
+    if (packLoad === null) {
+      return {
+        state: "pending",
+        title: `Checking the published ${period} window`,
+        message: `Verifying the published ${period} window against its manifest\u2026`,
+      };
+    }
+    if (packLoad.state === "absent") {
+      return {
+        state: "unavailable",
+        title: legacyTitle,
+        message: `This build publishes no verified observed-period pack, so ${period} cannot be shown here. The historical windows below still resolve from map_metrics.`,
+      };
+    }
+    if (packLoad.state === "invalid") {
+      return {
+        state: "unavailable",
+        title: legacyTitle,
+        message: `The published observed-period pack did not verify (${packLoad.errors.join("; ")}), so ${period} is not shown. The historical windows below still resolve from map_metrics.`,
+      };
+    }
+    if (packResult !== null && !packResult.ok) {
+      return {
+        state: "unavailable",
+        title: legacyTitle,
+        message: packResult.reason,
+      };
+    }
+    if (packResult !== null) {
+      return { state: "ready", dataset: packResult.dataset };
+    }
+    return {
       state: "pending",
+      title: `Checking the published ${period} window`,
       message: `Reading the published ${period} window\u2026`,
     };
   }
+
+  const windowView: WindowView =
+    legacyPeriod !== null ? legacyWindow() : packWindow();
 
   /**
    * Period choices: the pack's published descriptors first (when this build has
@@ -431,9 +482,6 @@ function ExplorerData({
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
-  const loadingData = release.loading && mapMetricsData === null;
-  const dataError = release.error;
-
   const reloadAll = release.reload;
   const retryAll = useCallback(() => {
     void reloadAll();
@@ -477,45 +525,12 @@ function ExplorerData({
         />
       ) : null}
 
-      {legacyPeriod !== null && loadingData ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground"
-        >
-          <p className="font-bold text-foreground">
-            Loading published transaction data
-          </p>
-          <p className="mt-2">
-            Reading <code className="font-mono">map_metrics</code>
-            &hellip;
-          </p>
-        </div>
-      ) : null}
-
-      {legacyPeriod !== null && dataError !== null ? (
-        <div
-          role="alert"
-          className="rounded-lg border border-border bg-card p-6 text-sm"
-        >
-          <p className="font-bold text-foreground">
-            The observed transaction data could not be loaded
-          </p>
-          <p className="mt-2 text-muted-foreground">{dataError}</p>
-          <button
-            type="button"
-            onClick={retryAll}
-            className="mt-3 rounded border border-input px-3 py-2 font-bold text-foreground"
-          >
-            Try again
-          </button>
-        </div>
-      ) : null}
-
       {/*
         The grid renders even when nothing verified: the period selector has
         to stay usable, and the release-status disclosure below explains why
-        the table is empty rather than leaving a silent blank.
+        the table is empty rather than leaving a silent blank. A legacy era's
+        own pending/error gate is the results column below (R09/F18), so it is
+        never reported twice and never blocks another window's rows.
       */}
       <>
         {/* `grid-cols-1` is `repeat(1, minmax(0, 1fr))`: below `lg` the implicit
@@ -535,6 +550,9 @@ function ExplorerData({
                   }
                 : null
             }
+            resultsId={
+              windowView.state === "ready" ? EXPLORER_RESULTS_ID : null
+            }
             onChange={update}
             onReset={reset}
           />
@@ -544,7 +562,11 @@ function ExplorerData({
               onViewChange={setView}
               dataset={windowView.dataset}
               selection={selection}
-              releaseStatus={releaseStatus}
+              // A verified legacy dataset implies a known status; for a pack
+              // dataset the list renders its own national scope and never
+              // reads this, so the pending value is never a claim about the
+              // legacy pair.
+              releaseStatus={releaseStatus ?? "unverified"}
               nationalLoading={release.loading && overviewData === null}
               nationalError={release.error}
               onRetryNational={retryNational}
@@ -556,16 +578,22 @@ function ExplorerData({
               role={windowView.state === "pending" ? "status" : "alert"}
               className="rounded-lg border border-border bg-card p-6 text-sm"
             >
-              <p className="font-bold text-foreground">
-                {windowView.state === "pending"
-                  ? `Checking the published ${period} window`
-                  : `${period} is not available in this build`}
-              </p>
-              {/* The message can carry a 64-character digest with no break
-                  opportunity; without wrapping it widens the page at 390px. */}
-              <p className="mt-2 break-words text-muted-foreground">
+              <p className="font-bold text-foreground">{windowView.title}</p>
+              {/* The message can carry a 64-character generation id or a data
+                  path with no break opportunity; `wrap-token` breaks inside
+                  the token without hiding any of it. */}
+              <p className="wrap-token mt-2 text-muted-foreground">
                 {windowView.message}
               </p>
+              {windowView.state === "error" ? (
+                <button
+                  type="button"
+                  onClick={retryAll}
+                  className="mt-3 rounded border border-input px-3 py-2 font-bold text-foreground"
+                >
+                  Try again
+                </button>
+              ) : null}
             </div>
           )}
         </div>
@@ -577,9 +605,11 @@ function ExplorerData({
               <p>
                 Area values: the verified{" "}
                 <code className="font-mono">observed pack</code> &mdash;{" "}
-                <code className="font-mono">{windowView.dataset.periodId}</code>{" "}
+                <code className="wrap-token font-mono">
+                  {windowView.dataset.periodId}
+                </code>{" "}
                 ({windowView.dataset.label}), generation{" "}
-                <code className="font-mono">
+                <code className="wrap-token font-mono">
                   {windowView.dataset.generation}
                 </code>{" "}
                 &mdash; one row per planning area, read from the payload this

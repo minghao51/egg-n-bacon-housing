@@ -199,6 +199,24 @@ street-only and block+street cache entries remain valid.
   serial loop: retrievable errors degrade only their source; programming defects
   re-raise after the pool drains. Concurrent fetch-and-write points serialize
   their manifest updates via a lock in `utils/bronze.py`.
+- Freshness metadata is observability, not a publication gate.
+  `01_bronze/bronze_manifest.json` records `fetched_at`/`source`/rows on every
+  fetch-and-write, and `utils/bronze.manifest_fetch_age` is the single reader
+  shared by the cache-hit warning, `bronze_staleness`,
+  `scripts/40_refresh_rolling.py --stale-only` and the read-only quality
+  report. A missing entry, an unreadable `fetched_at`, or a `fetched_at` more
+  than `FUTURE_FETCH_SKEW_DAYS` (1 day) ahead of the clock reports an **unknown**
+  age — never a negative age and never "fresh". Source requiredness, per-source
+  freshness limits and the unknown-age publication rule are **not approved**
+  (application-reliability specification §6), so no code path may invent them;
+  `scripts/tools/quality_report.py` reports them as `unknown`/
+  `not-evaluated` and never fetches a source to fill a gap.
+- Static reference files under `bronze/external/` are declared once in
+  `utils/bronze.EXPECTED_EXTERNAL_FILES` plus `EXTERNAL_FILE_CONSUMERS` (file →
+  consuming node). A new external file must be added to both maps and to
+  `tests/test_bronze.py`, which also checks every declared consumer exists in
+  the ingestion modules; `seed_bronze_external(required_nodes=...)` seeds only
+  what the executed graph can read.
 - Cleaning, schema validation, and quarantine belong to the silver stage.
 
 Keep source credentials in `Settings` and environment variables. The default

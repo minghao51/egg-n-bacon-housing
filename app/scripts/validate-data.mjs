@@ -1,8 +1,88 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
 
-const root = new URL("../public/data/", import.meta.url);
+/**
+ * App-data gate: shape/required-key checks over `manifest.json`, then the
+ * publication identity of the dashboard release, then the optional v2 pack.
+ *
+ * Usage:
+ *   bun scripts/validate-data.mjs [--data-dir <path>] [--allow-missing-release]
+ *
+ * `--data-dir` points the checks at another tree (default: `public/data/`). It
+ * exists so the shared manifest-parity fixtures can execute this real script
+ * instead of a reimplementation of its rules.
+ *
+ * `--allow-missing-release` is the ONE development compatibility mode: it
+ * downgrades an absent `dashboard-release.json` from a failure to a warning, for
+ * a tree whose dashboard payloads have not been exported yet. It is explicit
+ * (never inferred), printed when used, and **refused in CI/deploy** — see
+ * `isContinuousIntegration()`; production builds always require the sidecar.
+ */
+const USAGE =
+  "usage: bun scripts/validate-data.mjs [--data-dir <path>] [--allow-missing-release]";
+
+/** Environment variables that mean "this is an automated publication run". */
+const CI_ENV_MARKERS = [
+  "CI",
+  "GITHUB_ACTIONS",
+  "GITLAB_CI",
+  "CIRCLECI",
+  "BUILDKITE",
+  "TF_BUILD",
+  "JENKINS_URL",
+];
+
+/** `CI=false`/`CI=0` are how local wrappers opt out; anything else is truthy. */
+function isTruthyEnv(value) {
+  if (value === undefined) return false;
+  const normalized = String(value).trim().toLowerCase();
+  return normalized !== "" && normalized !== "0" && normalized !== "false";
+}
+
+/** Name of the first CI marker that is set, or `null` for a local run. */
+function continuousIntegrationMarker(env) {
+  return CI_ENV_MARKERS.find((marker) => isTruthyEnv(env[marker])) ?? null;
+}
+
+function parseArgs(argv) {
+  const options = { dataDir: null, allowMissingRelease: false };
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === "--data-dir") {
+      const value = argv[index + 1];
+      if (value === undefined || value.startsWith("--"))
+        throw new Error(`--data-dir requires a path\n${USAGE}`);
+      options.dataDir = value;
+      index += 1;
+    } else if (arg === "--allow-missing-release") {
+      options.allowMissingRelease = true;
+    } else if (arg === "--help" || arg === "-h") {
+      console.log(USAGE);
+      process.exit(0);
+    } else {
+      throw new Error(`unknown argument ${arg}\n${USAGE}`);
+    }
+  }
+  return options;
+}
+
+const options = parseArgs(process.argv.slice(2));
+const ciMarker = continuousIntegrationMarker(process.env);
+if (options.allowMissingRelease && ciMarker !== null) {
+  // Development compatibility must be impossible to enable in publication:
+  // an inherited flag in CI would silently publish a release with no identity.
+  throw new Error(
+    `--allow-missing-release is a local development mode and is refused when ${ciMarker} is set (CI/deploy always require dashboard-release.json)`,
+  );
+}
+
+const root =
+  options.dataDir === null
+    ? new URL("../public/data/", import.meta.url)
+    : pathToFileURL(`${resolve(options.dataDir)}/`);
 
 /**
  * Read and parse a JSON asset with a named error.
@@ -104,6 +184,14 @@ function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
+function isSha256Hex(value) {
+  return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+}
+
+function decodedContentDigest(bytes) {
+  return sha256(gunzipSync(bytes));
+}
+
 // Canonical JSON matching the Python exporter: sorted keys, compact separators.
 function canonicalJson(value) {
   if (Array.isArray(value))
@@ -119,8 +207,13 @@ function canonicalJson(value) {
 
 const releaseUrl = new URL("dashboard-release.json", root);
 if (!existsSync(releaseUrl)) {
+  if (!options.allowMissingRelease) {
+    throw new Error(
+      "dashboard-release.json is missing: a production build requires the legacy release manifest so the seven dashboard assets carry a verified single-generation identity (run scripts/export_app_data.py to publish one). Local development only: pass --allow-missing-release.",
+    );
+  }
   console.warn(
-    "Warning: dashboard-release.json is missing; dashboard assets have no verified single-generation identity (run scripts/export_app_data.py to publish one)",
+    "Warning: dashboard-release.json is missing; proceeding only because --allow-missing-release was passed explicitly (development mode, never CI/deploy)",
   );
 } else {
   const release = readJson(releaseUrl, "dashboard-release.json");
@@ -138,6 +231,13 @@ if (!existsSync(releaseUrl)) {
     if (!asset?.path || !asset.sha256 || !Number.isInteger(asset.bytes))
       throw new Error(
         `dashboard-release.json: malformed asset entry ${JSON.stringify(asset)}`,
+      );
+    // `contentSha256` is not optional in a published release: the exporter
+    // always writes it, and without it a browser on a host that decompresses
+    // `.gz` responses cannot verify what it downloaded.
+    if (!isSha256Hex(asset.contentSha256))
+      throw new Error(
+        `dashboard-release.json: ${asset.path} has no decoded contentSha256`,
       );
     recorded.set(asset.path, asset);
   }
@@ -167,6 +267,32 @@ if (!existsSync(releaseUrl)) {
     if (bytes.length !== asset.bytes)
       throw new Error(
         `dashboard-release.json: ${path} is ${bytes.length} bytes, recorded ${asset.bytes}`,
+      );
+    // The decoded hash is a separate digest domain, never a shortcut over the
+    // raw one: hash the inflated UTF-8 payload exactly as the browser hashes
+    // the body it received (and as the exporter hashes text-mode
+    // `gzip.open`). Parsing and re-serialising the JSON would change
+    // whitespace, key order and number formatting, so it is never used here.
+    let decoded;
+    try {
+      decoded = gunzipSync(bytes);
+    } catch (error) {
+      throw new Error(
+        `dashboard-release.json: ${path} is not readable gzip (${error?.message ?? error})`,
+      );
+    }
+    if (decoded.includes(0x0d))
+      // The exporter hashes text-mode output, which folds CRLF to LF, while a
+      // browser hashes the inflated bytes verbatim. A payload containing CR
+      // bytes has no single verifiable decoded digest, so refuse it rather
+      // than silently pick one of the two domains.
+      throw new Error(
+        `dashboard-release.json: ${path} decodes to text containing CR bytes, so its contentSha256 has no single digest domain`,
+      );
+    const contentDigest = decodedContentDigest(bytes);
+    if (contentDigest !== asset.contentSha256)
+      throw new Error(
+        `dashboard-release.json: ${path} decoded hash ${contentDigest} != recorded ${asset.contentSha256} (mixed release)`,
       );
   }
   for (const path of recorded.keys()) {

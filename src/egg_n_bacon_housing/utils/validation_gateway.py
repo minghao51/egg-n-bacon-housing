@@ -71,7 +71,9 @@ def vectorized_precheck(df: pd.DataFrame, model_cls: type[Any], entity_name: str
     for field_name, field_info in model_cls.model_fields.items():
         if field_name not in df.columns:
             continue
-        series = df[field_name]
+        # `.loc[:, name]` resolves to a Series for a single column label; `df[name]`
+        # is typed over the DataFrame/Series overload pair.
+        series = df.loc[:, field_name]
         if field_info.is_required():
             null_count = int(series.isna().sum())
             if null_count:
@@ -176,7 +178,7 @@ def validate_and_quarantine(
         # while preserving source order.
         valid = df
         if not rejected.empty:
-            valid = df[~df.index.isin(rejected["_source_index"])]
+            valid = df.loc[~df.index.isin(rejected["_source_index"])]
         return {"valid": valid, "rejected": rejected}
 
     valid, rejected = validate_schema(df, model_cls, entity_name)

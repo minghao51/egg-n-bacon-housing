@@ -257,6 +257,8 @@ describe("observed legend", () => {
         unit: "SGD",
         period: "2025 complete year · HDB",
         status: "Observed transactions",
+        supported: true,
+        reason: null,
       },
     );
     expect(observedLegend("volume", "All history", "All types").unit).toBe(
@@ -265,5 +267,30 @@ describe("observed legend", () => {
     expect(
       observedLegend("median_psf", "Through 2021", "Condominium").unit,
     ).toBe("SGD per square foot");
+  });
+
+  test("an unscoped metric gets a named reason, never a unit or observed status", () => {
+    const legend = observedLegend(
+      "yoy_change_pct",
+      "All history",
+      "All property types",
+    );
+    expect(legend.quantity).toBe("Year-on-year change");
+    expect(legend.unit).toBe("Not published for this scope");
+    expect(legend.status).toBe("Not published for this scope");
+    expect(legend.supported).toBe(false);
+    expect(legend.reason).toContain("whole-population margin");
+
+    for (const metric of [
+      "rental_yield_median",
+      "affordability_ratio",
+    ] as const) {
+      expect(observedLegend(metric, "All history", "HDB").supported).toBe(
+        false,
+      );
+      expect(observedLegend(metric, "All history", "HDB").reason).not.toBe(
+        null,
+      );
+    }
   });
 });

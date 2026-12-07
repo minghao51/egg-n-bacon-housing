@@ -43,6 +43,7 @@ import {
   type ExplorerProperty,
   type ExplorerSelection,
 } from "@/utils/explorer-selection";
+import { unsupportedMetricReason } from "@/utils/metric-support";
 
 /** Map property-type button → explorer `?property=` value. */
 export const EXPLORER_PROPERTY_FOR_MAP_TYPE: Readonly<
@@ -185,10 +186,12 @@ export function buildMapHandoff(scope: MapScope): MapHandoff {
     note:
       selection.metric === scope.metric
         ? null
-        : // Names all three things the reader needs: what the map shows, what
-          // the explorer will show, and that the two differ. A substituted
-          // metric is never silent.
-          `The map's ${MAP_METRIC_LABELS[scope.metric]} has no observed-comparison equivalent. This link opens the explorer on ${EXPLORER_METRIC_LABELS[selection.metric]} (${MAP_METRIC_LABELS[selection.metric]} on the map) instead.`,
+        : // Names all four things the reader needs: why the map quantity is
+          // not published for this scope, what the map shows, what the explorer
+          // will show, and that the two differ. A substituted metric is never
+          // silent, and the reason comes from the same support matrix the map
+          // uses to withhold its fill.
+          `The map's ${MAP_METRIC_LABELS[scope.metric]} is not published for a joint property-and-period scope. ${unsupportedMetricReason(scope.metric) ?? "The release publishes no scoped value for it."} It has no observed-comparison equivalent, so this link opens the explorer on ${EXPLORER_METRIC_LABELS[selection.metric]} (${MAP_METRIC_LABELS[selection.metric]} on the map) instead.`,
     query,
     path: `explore${query === "" ? "" : `?${query}`}`,
   };

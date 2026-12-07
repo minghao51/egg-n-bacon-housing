@@ -19,58 +19,46 @@ import type {
 } from "@/utils/explorer-selection";
 import type { ExplorerDataset, ExplorerRow } from "@/utils/observed-rows";
 import { areaHref } from "@/utils/area-links";
+import {
+  EXPLORER_VIEW_DEFAULT,
+  EXPLORER_VIEW_QUERY_KEY,
+  EXPLORER_VIEW_TABS,
+  parseExplorerView,
+  serializeExplorerView,
+  type ExplorerViewKind,
+} from "@/utils/explorer-view";
 import ExplorerList, { type ExplorerListProps } from "./ExplorerList";
 import ExplorerMap from "./ExplorerMap";
 import { METRIC_OPTIONS, propertyNoun } from "./ExplorerSettings";
 
-/** The three representations of the same dataset. */
-export type ExplorerViewKind = "list" | "map" | "table";
-
-/** Query parameter that carries the view. Not part of `ExplorerSelection`. */
-export const EXPLORER_VIEW_QUERY_KEY = "view";
-
-/** The documented default, and the value the URL omits. */
-export const EXPLORER_VIEW_DEFAULT: ExplorerViewKind = "list";
-
 /**
- * Tab labels. The design sheet's first tab is "Chart + list"; this slice has no
- * chart, so the label says what the tab actually shows.
+ * The view vocabulary lives in `@/utils/explorer-view` so the fieldnote link
+ * contract can validate it without importing React (R09/F16). Re-exported here
+ * so every existing caller keeps one import.
  */
-export const EXPLORER_VIEW_TABS: readonly {
-  value: ExplorerViewKind;
-  label: string;
-}[] = [
-  { value: "list", label: "List" },
-  { value: "map", label: "Map" },
-  { value: "table", label: "Table" },
-];
+export {
+  EXPLORER_VIEW_DEFAULT,
+  EXPLORER_VIEW_QUERY_KEY,
+  EXPLORER_VIEW_TABS,
+  parseExplorerView,
+  serializeExplorerView,
+  type ExplorerViewKind,
+};
 
 /** Shared id so every tab controls the single, swapped panel. */
 const PANEL_ID = "explorer-view-panel";
 
+/**
+ * Fragment target for the settings rail's "Jump to results" link (R06).
+ *
+ * A skip link needs a real target in the document; `tabIndex={-1}` lets the
+ * browser move focus there as well as scrolling, so the link works for a
+ * keyboard reader and not only for a pointer.
+ */
+export const EXPLORER_RESULTS_ID = "explorer-results";
+
 function tabId(view: ExplorerViewKind): string {
   return `explorer-tab-${view}`;
-}
-
-/**
- * Parse a `?view=` value with the same fallback rule as the rest of the
- * explorer state: an unknown or malformed value lands on the documented
- * default, never on a different valid view.
- */
-export function parseExplorerView(value: string | null): ExplorerViewKind {
-  if (value === null) return EXPLORER_VIEW_DEFAULT;
-  // Exact matching, like every other enumerated query parameter: a misspelt or
-  // differently-cased value falls back to the documented default instead of
-  // being silently coerced.
-  for (const tab of EXPLORER_VIEW_TABS) {
-    if (tab.value === value) return tab.value;
-  }
-  return EXPLORER_VIEW_DEFAULT;
-}
-
-/** The value to write into the address bar, or `null` for the default. */
-export function serializeExplorerView(view: ExplorerViewKind): string | null {
-  return view === EXPLORER_VIEW_DEFAULT ? null : view;
 }
 
 /**
@@ -84,10 +72,13 @@ function formatTableValue(metric: ExplorerMetric, value: number): string {
   return `S$${digits}`;
 }
 
-/** Fieldnote link for one row, carrying the current property and period. */
+/**
+ * Fieldnote link for one table row: the whole selection plus `view=table`, so
+ * the return link comes back to this representation (R09/F16).
+ */
 function rowHref(row: ExplorerRow, selection: ExplorerSelection): string {
   const base = import.meta.env.BASE_URL.replace(/\/$/, "");
-  return `${base}${areaHref(row.slug, selection)}`;
+  return `${base}${areaHref(row.slug, selection, "table")}`;
 }
 
 function TableCell({
@@ -147,26 +138,54 @@ function ExplorerTable({
         Every area the current settings keep, with all three observed metrics.
       </p>
 
-      <div className="mt-4 overflow-x-auto">
+      {/*
+        Provenance stays outside the scroll region (R06). The caption used to
+        carry it inside a 36rem-wide table, so on a phone it scrolled out of the
+        box that is supposed to keep it readable. As a paragraph it wraps like
+        any other sentence, and the table keeps a short caption for the
+        accessible name.
+      */}
+      <p
+        className="wrap-token mt-3 text-xs text-muted-foreground"
+        data-explorer-table-provenance="true"
+      >
+        {`Observed values for ${rows.length} ${
+          rows.length === 1 ? "planning area" : "planning areas"
+        } · ${propertyNoun(dataset.property)} · ${dataset.label} · `}
+        {dataset.kind === "pack" ? (
+          <>
+            <code className="font-mono">observed pack</code>
+            {" ("}
+            <code className="wrap-token font-mono">{dataset.periodId}</code>
+            {"), verified in this request. "}
+          </>
+        ) : (
+          <>
+            <code className="wrap-token font-mono">
+              map_metrics.{dataset.section}
+            </code>
+            {". "}
+          </>
+        )}
+        {"N/A means the window does not publish that value for the area."}
+      </p>
+
+      <p className="mt-3 text-xs text-muted-foreground lg:hidden">
+        The table is wider than this screen. Focus it and scroll sideways to
+        read every metric; the page itself does not scroll sideways.
+      </p>
+
+      <section
+        aria-label="Observed values table"
+        tabIndex={0}
+        className="mt-2 overflow-x-auto rounded border border-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--ring))]"
+        data-explorer-table-region="true"
+      >
         <table className="w-full min-w-[36rem] border-collapse text-sm">
-          <caption className="pb-2 text-left text-xs text-muted-foreground">
+          <caption className="sr-only">
             {`Observed values for ${rows.length} ${
               rows.length === 1 ? "planning area" : "planning areas"
-            } · ${propertyNoun(dataset.property)} · ${dataset.label} · `}
-            {dataset.kind === "pack" ? (
-              <>
-                <code className="font-mono">observed pack</code>
-                {" ("}
-                <code className="font-mono">{dataset.periodId}</code>
-                {"), verified in this request. "}
-              </>
-            ) : (
-              <>
-                <code className="font-mono">map_metrics.{dataset.section}</code>
-                {". "}
-              </>
-            )}
-            {"N/A means the window does not publish that value for the area."}
+            }`}
           </caption>
           <thead>
             <tr className="border-b border-border text-left">
@@ -214,7 +233,7 @@ function ExplorerTable({
             ))}
           </tbody>
         </table>
-      </div>
+      </section>
 
       {rows.length === 0 ? (
         <p className="mt-4 rounded border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
@@ -269,7 +288,11 @@ export default function ExplorerView({
   };
 
   return (
-    <div className="min-w-0">
+    <div
+      id={EXPLORER_RESULTS_ID}
+      tabIndex={-1}
+      className="min-w-0 scroll-mt-20 focus:outline-none"
+    >
       <div
         role="tablist"
         aria-label="Explorer view"

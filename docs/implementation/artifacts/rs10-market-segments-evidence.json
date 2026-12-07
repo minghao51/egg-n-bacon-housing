@@ -1996,7 +1996,7 @@
         "scripts/tools/",
         "prompts/"
       ],
-      "filesScanned": 272,
+      "filesScanned": 279,
       "matchCase": false,
       "meaning": "no RS10 implementation or evidence was found in the scanned roots: no call site that fits, scales or validates a segment model exists there, and the records that produce the asset are hand-written literals. Hits are NOT claimed to be uniformly prose or false positives: the token scan counts code hits under app/src (see the files lists below), and nothing connects any of them to the shipped values. The planning/spec surface docs/plans/ is excluded and disclosed here (excludedPrefixes): it is plan and audit prose ABOUT the method, including docs/plans/2026-02-19-pipeline-improvements-plan.md, whose KMeans/StandardScaler block is a code EXAMPLE in a plan. That example is no longer counted, which is why the counts below are narrower than the round-14 ledger's — the exclusion is a scan boundary, not a change to any RS10 claim. The operational surface docs/guides/ is excluded for the same reason (runbooks and setup/CI documentation about the programme; a guide that names a method is not an implementation of it, and this scan establishes absence FROM CODE)",
       "roots": [

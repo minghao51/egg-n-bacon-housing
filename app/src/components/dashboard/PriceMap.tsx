@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { MapContainer, TileLayer, GeoJSON } from "react-leaflet";
 import { MAP_TILES_ATTRIBUTION, MAP_TILES_URL } from "@/config/map-tiles";
 import {
@@ -32,6 +32,10 @@ import {
   inspectArchiveArea,
   observedLegend,
 } from "@/utils/map-archive";
+import {
+  isScopedMetric,
+  unsupportedMetricReason,
+} from "@/utils/metric-support";
 
 // Import analytics hooks and types
 import {
@@ -71,21 +75,23 @@ const MAP_PRESETS = [
     layers: [] as LayerId[],
   },
   {
-    id: "fastest-growth",
-    label: "Show fastest-growing areas",
-    metric: "yoy_change_pct" as MetricType,
-    layers: ["predictive.forecast"] as LayerId[],
+    id: "high-psf",
+    label: "Show highest PSF",
+    metric: "median_psf" as MetricType,
+    layers: [] as LayerId[],
   },
   {
-    id: "affordability",
-    label: "Show affordability pockets",
-    metric: "affordability_ratio" as MetricType,
+    id: "busiest",
+    label: "Show busiest areas by sales",
+    metric: "volume" as MetricType,
     layers: [] as LayerId[],
   },
   {
     id: "forward-signals",
+    // The metric stays on a scoped quantity: the preset inspects archived
+    // layers, it never claims a scoped growth or affordability fill.
     label: "Inspect archived forecast / policy / lease",
-    metric: "yoy_change_pct" as MetricType,
+    metric: "median_price" as MetricType,
     layers: [
       "predictive.forecast",
       "predictive.policy",
@@ -93,6 +99,9 @@ const MAP_PRESETS = [
     ] as LayerId[],
   },
 ];
+
+/** Deliberate fallback offered when a link selects an unsupported metric. */
+const SUPPORTED_METRIC_OFFER: MetricType = "median_price";
 
 /**
  * Escape text interpolated into a Leaflet tooltip's HTML string.
@@ -351,23 +360,38 @@ export default function PriceMap({
       ? temporalFilter
       : (`${temporalFilter}_${propertyTypeFilter}` as keyof MapData);
   const currentMetrics = allMetrics[dataKey];
-  const rankedAreas = Object.entries(currentMetrics)
-    .filter(([, metricData]) => typeof metricData?.[metric] === "number")
-    .sort((a, b) => (b[1]?.[metric] ?? 0) - (a[1]?.[metric] ?? 0));
+
+  // R01 scope guard: one shared support matrix decides whether the selected
+  // metric can describe this joint period-and-property section. When it cannot,
+  // no polygon is shaded, no area is ranked and the requested metric stays in
+  // the URL so the reason is visible instead of silently substituted.
+  const scopedMetric = isScopedMetric(metric) ? metric : null;
+  const metricReason =
+    scopedMetric === null ? unsupportedMetricReason(metric) : null;
+
+  const rankedAreas = scopedMetric
+    ? Object.entries(currentMetrics)
+        .filter(
+          ([, metricData]) => typeof metricData?.[scopedMetric] === "number",
+        )
+        .sort(
+          (a, b) =>
+            (b[1]?.[scopedMetric] ?? 0) - (a[1]?.[scopedMetric] ?? 0),
+        )
+    : [];
   const selectedAreaMetrics = selectedArea
     ? currentMetrics[selectedArea]
     : null;
-  const selectedAreaRank = selectedArea
-    ? rankedAreas.findIndex(([areaName]) => areaName === selectedArea) + 1
-    : 0;
+  const selectedAreaRank =
+    scopedMetric && selectedArea
+      ? rankedAreas.findIndex(([areaName]) => areaName === selectedArea) + 1
+      : 0;
 
-  // Dynamic Color Scale
-  const getValues = () => {
-    return Object.values(currentMetrics).map((m) => m[metric] || 0);
-  };
-
-  const values = getValues();
-  const max = Math.max(...values);
+  // Dynamic Color Scale — only computed for a scoped metric.
+  const values = scopedMetric
+    ? Object.values(currentMetrics).map((m) => m[scopedMetric] || 0)
+    : [];
+  const max = values.length > 0 ? Math.max(...values) : 0;
 
   const hasObservedValue = (val: unknown): val is number =>
     typeof val === "number" &&
@@ -376,10 +400,10 @@ export default function PriceMap({
     // asset carries no separate empty marker, so zero is rendered as "no
     // observed value" rather than as a lowest-bin observation. A genuine zero
     // count cannot be distinguished from an empty block here.
-    (val !== 0 || metric === "yoy_change_pct");
+    val !== 0;
 
   const getColor = (val: number | undefined) => {
-    if (!hasObservedValue(val)) return NO_DATA;
+    if (scopedMetric === null || !hasObservedValue(val)) return NO_DATA;
 
     // Custom buckets based on distribution: each threshold is a fraction of
     // the observed maximum, so no minimum/normalisation term is needed.
@@ -415,7 +439,7 @@ export default function PriceMap({
     const name = rawName ? String(rawName).toUpperCase() : "";
 
     const data = currentMetrics[name];
-    const value = data ? data[metric] : undefined;
+    const value = data && scopedMetric ? data[scopedMetric] : undefined;
     const isSelected = selectedArea === name;
 
     return {
@@ -434,8 +458,8 @@ export default function PriceMap({
     const name = rawName ? String(rawName).toUpperCase() : "Unknown Area";
     const data = currentMetrics[name];
 
-    // Short labels for the tooltip's rank line. The metric selector's longer
-    // names live in `MAP_METRIC_LABELS` (shared with the handoff note).
+    // Short labels for the tooltip's selected-metric line. The selector's
+    // longer names live in `MAP_METRIC_LABELS` (shared with the handoff note).
     const metricLabels: Record<string, string> = {
       median_price: "Price",
       median_psf: "PSF",
@@ -447,18 +471,30 @@ export default function PriceMap({
     const metricLabel = metricLabels[metric] || metric;
 
     if (data) {
-      const growthColor =
-        (data.yoy_change_pct || 0) >= 0 ? "text-green-600" : "text-red-600";
-      const momentumSignal = data.momentum_signal || "N/A";
+      // R01: only price, PSF and volume are published for this joint scope.
+      // Growth, yield, momentum and affordability are whole-population margins
+      // repeated in every section, so the tooltip never prints them — and it
+      // never prints a directional momentum signal.
+      const scopedValue = scopedMetric ? data[scopedMetric] : undefined;
+      const supportNote =
+        scopedMetric === null
+          ? `
+          <div class="mt-2 text-xs bg-muted/50 p-2 rounded">
+            <span class="font-semibold">${escapeHtml(MAP_METRIC_LABELS[metric])} is not published for this scope.</span>
+            <span class="block mt-1 text-muted-foreground">${escapeHtml(metricReason ?? "")}</span>
+          </div>`
+          : `
+          <div class="mt-2 pt-2 border-t text-xs text-muted-foreground text-center">
+             ${escapeHtml(metricLabel)} band: ${getColor(scopedValue) === SEQUENTIAL_TOP ? "High" : "Standard"}
+          </div>`;
 
       // Every interpolated value is escaped: Leaflet renders the tooltip as
       // HTML, so a stored label containing markup characters would otherwise
       // be parsed as markup rather than shown.
       const content = `
         <div class="text-sm min-w-[200px]">
-          <div class="font-bold border-b pb-1 mb-2 text-base flex justify-between">
+          <div class="font-bold border-b pb-1 mb-2 text-base">
             <span>${escapeHtml(name)}</span>
-            <span class="text-xs font-normal text-muted-foreground self-center">${escapeHtml(data.affordability_class)}</span>
           </div>
           <div class="grid grid-cols-2 gap-x-4 gap-y-1">
             <span class="text-muted-foreground">Price:</span>
@@ -469,33 +505,13 @@ export default function PriceMap({
 
             <span class="text-muted-foreground">Volume:</span>
             <span class="font-medium text-right">${escapeHtml(formatTooltipValue(data.volume, "count"))}</span>
-
-            <span class="text-muted-foreground">Rental Yield:</span>
-            <span class="font-medium text-right">${escapeHtml(formatTooltipValue(data.rental_yield_median, "pct"))}</span>
-
-            <span class="text-muted-foreground">YoY Growth:</span>
-            <span class="font-medium text-right ${growthColor}">${escapeHtml(formatTooltipValue(data.yoy_change_pct, "pct"))}</span>
-
-            <span class="text-muted-foreground">Affordability:</span>
-            <span class="font-medium text-right">${escapeHtml(formatTooltipValue(data.affordability_ratio, "ratio"))}</span>
           </div>
 
-          ${
-            data.momentum_signal
-              ? `
-          <div class="mt-2 text-xs bg-muted/50 p-1 rounded flex justify-between items-center">
-             <span>Momentum:</span>
-             <span class="font-semibold ${momentumSignal === "Bullish" ? "text-green-600" : momentumSignal === "Bearish" ? "text-red-600" : "text-yellow-600"}">
-               ${escapeHtml(momentumSignal)}
-             </span>
+          <div class="mt-2 text-xs text-muted-foreground">
+            Growth, yield, momentum and affordability are withheld: the release publishes them only as whole-population margins that repeat unchanged in every property-and-period section, so none describes this scope.
           </div>
-          `
-              : ""
-          }
 
-          <div class="mt-2 pt-2 border-t text-xs text-muted-foreground text-center">
-             ${escapeHtml(metricLabel)} Rank: ${getColor(data[metric]) === SEQUENTIAL_TOP ? "Top Tier" : "Standard"}
-          </div>
+          ${supportNote}
         </div>
       `;
 
@@ -604,14 +620,14 @@ export default function PriceMap({
     propertyLabel[propertyTypeFilter],
   );
 
+  // R01: the inspector summary only carries quantities the release proves for
+  // this joint scope. Growth, momentum and affordability are never read here.
   const selectedAreaSummary =
     selectedArea && selectedAreaMetrics
       ? {
-          metricValue: selectedAreaMetrics[metric],
-          momentumSignal: selectedAreaMetrics.momentum_signal || "Unspecified",
-          affordabilityClass:
-            selectedAreaMetrics.affordability_class || "Unspecified",
-          growth: selectedAreaMetrics.yoy_change_pct,
+          metricValue: scopedMetric
+            ? selectedAreaMetrics[scopedMetric]
+            : undefined,
           volume: selectedAreaMetrics.volume,
         }
       : null;
@@ -636,7 +652,8 @@ export default function PriceMap({
               Question-led presets
             </h2>
             <p className="text-sm text-muted-foreground">
-              Start with a saved lens instead of stacking layers manually.
+              Every preset selects a metric the release publishes for the
+              chosen period and property type.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -654,10 +671,11 @@ export default function PriceMap({
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-4 justify-between items-center bg-card p-4 rounded-lg border border-border">
-        <div className="flex flex-wrap items-center gap-4">
+      <div className="bg-card p-4 rounded-lg border border-border">
+        <div className="flex flex-wrap gap-4 justify-between items-center">
+        <div className="flex min-w-0 flex-wrap items-center gap-4">
           {/* Metric Selector */}
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <label
               htmlFor="map-metric-select"
               className="text-sm font-medium text-muted-foreground"
@@ -668,11 +686,16 @@ export default function PriceMap({
               id="map-metric-select"
               value={metric}
               onChange={(e) => setMetric(e.target.value as MetricType)}
-              className="p-2 border border-border rounded bg-background text-foreground text-sm focus:ring-2 focus:ring-primary"
+              aria-describedby={
+                metricReason === null ? undefined : "map-metric-support-note"
+              }
+              className="min-w-0 flex-1 max-w-[14rem] p-2 border border-border rounded bg-background text-foreground text-sm focus:ring-2 focus:ring-primary"
             >
               {MAP_METRICS.map((metricKey) => (
                 <option key={metricKey} value={metricKey}>
-                  {MAP_METRIC_LABELS[metricKey]}
+                  {isScopedMetric(metricKey)
+                    ? MAP_METRIC_LABELS[metricKey]
+                    : `${MAP_METRIC_LABELS[metricKey]} — not published for this scope`}
                 </option>
               ))}
             </select>
@@ -683,7 +706,7 @@ export default function PriceMap({
               and an accessible name from the real <label> for free. It follows
               the metric control so the metric select stays the first select in
               the filter bar, which existing deep-link tests assert on. */}
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <label
               htmlFor="map-area-select"
               className="text-sm font-medium text-muted-foreground"
@@ -696,7 +719,7 @@ export default function PriceMap({
               onChange={(e) =>
                 setSelectedArea(e.target.value === "" ? null : e.target.value)
               }
-              className="max-w-[16rem] p-2 border border-border rounded bg-background text-foreground text-sm focus:ring-2 focus:ring-primary"
+              className="min-w-0 flex-1 max-w-[16rem] p-2 border border-border rounded bg-background text-foreground text-sm focus:ring-2 focus:ring-primary"
             >
               <option value="">No area selected</option>
               {planningAreas.map((areaName) => (
@@ -719,7 +742,7 @@ export default function PriceMap({
             <span className="text-sm font-medium text-muted-foreground">
               Period:
             </span>
-            <div className="flex space-x-1 bg-muted p-1 rounded-md">
+            <div className="flex flex-wrap gap-1 bg-muted p-1 rounded-md">
               {(["whole", "pre_covid", "recent", "year_2025"] as const).map(
                 (key) => (
                   <button
@@ -757,7 +780,7 @@ export default function PriceMap({
             <span className="text-sm font-medium text-muted-foreground">
               Type:
             </span>
-            <div className="flex space-x-1 bg-muted p-1 rounded-md">
+            <div className="flex flex-wrap gap-1 bg-muted p-1 rounded-md">
               {(["all", "hdb", "ec", "condo"] as const).map((key) => (
                 <button
                   key={key}
@@ -776,6 +799,28 @@ export default function PriceMap({
             </div>
           </div>
         </div>
+      </div>
+
+        {metricReason === null ? null : (
+          <div
+            id="map-metric-support-note"
+            className="mt-3 flex flex-col gap-2 rounded-lg border border-border bg-muted/30 p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+          >
+            <p className="text-muted-foreground">
+              <span className="font-semibold text-foreground">
+                {MAP_METRIC_LABELS[metric]} is not published for this scope.
+              </span>{" "}
+              {metricReason}
+            </p>
+            <button
+              type="button"
+              onClick={() => setMetric(SUPPORTED_METRIC_OFFER)}
+              className="shrink-0 rounded border border-input px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/40"
+            >
+              Show {MAP_METRIC_LABELS[SUPPORTED_METRIC_OFFER]}
+            </button>
+          </div>
+        )}
       </div>
 
       <ArchiveLayerControl
@@ -819,26 +864,44 @@ export default function PriceMap({
               Evidence: {observedLegendValues.status} ·{" "}
               <code className="font-mono">map_metrics</code>
             </p>
-            <div className="mt-2 flex flex-col gap-1">
-              {[
-                { color: SEQUENTIAL_TOP, label: "High" },
-                {
-                  color:
-                    SEQUENTIAL_RAMP[Math.floor(SEQUENTIAL_RAMP.length / 2)],
-                  label: "Medium",
-                },
-                { color: SEQUENTIAL_RAMP[0], label: "Low" },
-                { color: NO_DATA, label: "No observed value" },
-              ].map((entry) => (
-                <div key={entry.label} className="flex items-center gap-2">
+            {observedLegendValues.supported ? (
+              <div className="mt-2 flex flex-col gap-1">
+                {[
+                  { color: SEQUENTIAL_TOP, label: "High" },
+                  {
+                    color:
+                      SEQUENTIAL_RAMP[Math.floor(SEQUENTIAL_RAMP.length / 2)],
+                    label: "Medium",
+                  },
+                  { color: SEQUENTIAL_RAMP[0], label: "Low" },
+                  { color: NO_DATA, label: "No observed value" },
+                ].map((entry) => (
+                  <div key={entry.label} className="flex items-center gap-2">
+                    <span
+                      className="w-4 h-4 rounded border border-border"
+                      style={{ backgroundColor: entry.color }}
+                    />
+                    <span>{entry.label}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-2 flex flex-col gap-1">
+                <div className="flex items-center gap-2">
                   <span
                     className="w-4 h-4 rounded border border-border"
-                    style={{ backgroundColor: entry.color }}
+                    style={{ backgroundColor: NO_DATA }}
                   />
-                  <span>{entry.label}</span>
+                  <span>Not available</span>
                 </div>
-              ))}
-            </div>
+                <p className="mt-1 text-muted-foreground">
+                  {observedLegendValues.reason}
+                </p>
+                <p className="mt-1 font-medium text-foreground">
+                  No area is shaded or ranked for this selection.
+                </p>
+              </div>
+            )}
           </div>
         </div>
 
@@ -866,35 +929,45 @@ export default function PriceMap({
                 <dl className="col-span-2 grid grid-cols-2 gap-3">
                   <InspectorItem
                     label="Current Metric"
-                    value={formatInspectorValue(
-                      selectedAreaSummary.metricValue,
-                      metric,
-                    )}
+                    value={
+                      selectedAreaSummary.metricValue === undefined
+                        ? "Not published"
+                        : formatInspectorValue(
+                            selectedAreaSummary.metricValue,
+                            metric,
+                          )
+                    }
                   />
                   <InspectorItem
                     label="Rank"
                     value={
-                      selectedAreaRank > 0 ? `#${selectedAreaRank}` : "N/A"
+                      selectedAreaRank > 0 ? `#${selectedAreaRank}` : "Not ranked"
                     }
-                  />
-                  <InspectorItem
-                    label="YoY Growth"
-                    value={`${selectedAreaSummary.growth?.toFixed(1) ?? "—"}%`}
                   />
                   <InspectorItem
                     label="Volume"
                     value={selectedAreaSummary.volume?.toLocaleString() ?? "—"}
                   />
-                  <InspectorItem
-                    label="Momentum"
-                    value={selectedAreaSummary.momentumSignal}
-                  />
-                  <InspectorItem
-                    label="Affordability"
-                    value={selectedAreaSummary.affordabilityClass}
-                  />
+                  <InspectorItem label="YoY Growth" value="Withheld" />
+                  <InspectorItem label="Momentum" value="Withheld" />
+                  <InspectorItem label="Affordability" value="Withheld" />
                 </dl>
               </div>
+              {metricReason === null ? (
+                <p className="text-xs text-muted-foreground">
+                  Growth, momentum and affordability are withheld: the release
+                  publishes them only as whole-population margins, never for a
+                  joint property-and-period scope.
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  <span className="font-semibold text-foreground">
+                    {MAP_METRIC_LABELS[metric]} is not published for this scope.
+                  </span>{" "}
+                  {metricReason} The inspector therefore shows no value and no
+                  rank for it.
+                </p>
+              )}
               <div className="grid gap-2">
                 <a
                   href={`${baseUrl}${handoff.path}`}

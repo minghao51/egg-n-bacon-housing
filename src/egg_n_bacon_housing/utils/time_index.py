@@ -23,7 +23,7 @@ def _drop_unparseable_months(df: pd.DataFrame, date_column: str, month_column: s
             len(df),
             int(keep.sum()),
         )
-    return df[keep]
+    return df.loc[keep]
 
 
 def ensure_month_column(

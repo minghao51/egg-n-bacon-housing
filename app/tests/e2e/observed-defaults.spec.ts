@@ -1,7 +1,5 @@
 import { test, expect } from "@playwright/test";
 
-import { servePackBytesFromDisk } from "./utils/servePackBytes";
-
 /**
  * Observed default migration (plan §5.3 / §5.5 step 4).
  *
@@ -12,11 +10,6 @@ import { servePackBytesFromDisk } from "./utils/servePackBytes";
  */
 
 test.use({ viewport: { width: 1440, height: 1000 } });
-
-test.beforeEach(async ({ page }) => {
-  // Preview re-labels `.gz` with Content-Encoding; serve the pinned bytes raw.
-  await servePackBytesFromDisk(page);
-});
 
 test.describe("Observed default migration (switch on)", () => {
   test("a bare /explore opens on the published window and says so", async ({

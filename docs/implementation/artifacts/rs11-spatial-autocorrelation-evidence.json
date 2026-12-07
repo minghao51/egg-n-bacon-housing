@@ -1767,8 +1767,8 @@
       "sha256": "efea427d37df07b7a5363ca6622b33087d80d6d166adf3774a421e9b60bcbc22"
     },
     "pyproject.toml": {
-      "bytes": 5288,
-      "sha256": "a958bc19d7b85c2e3e5b24f79ee2774191f6dae4875067669621c0841e6ec4b6"
+      "bytes": 5312,
+      "sha256": "0c8113523e6c8323b2a74bc99e836d4a1203da531a9361b5bd0226fa2b044332"
     }
   },
   "legacyClaims": [

@@ -388,3 +388,100 @@ def test_run_pipeline_with_writer_requests_companions(monkeypatch, tmp_path):
     assert "materialize_hdb_validated" in executed
     # Registry-derived quarantine companion: boundary strips the _validated suffix.
     assert "materialize_hdb_quarantine" in executed
+
+
+# ----------------------------------------------------------------------------
+# R10b / F21: narrow graph seeding
+# ----------------------------------------------------------------------------
+
+
+def _seeding_errors(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if "bronze/external input(s)" in r.getMessage()]
+
+
+def test_narrow_final_var_seeds_only_files_its_graph_can_read(monkeypatch, tmp_path, caplog):
+    """F21: a final var that reads no reference file must not report them missing.
+
+    The upstream set comes from the real Hamilton graph, so this test fails if
+    the seeding filter and the actual dependency graph ever disagree.
+    """
+    pipeline = _get_pipeline_module()
+    real_dr = pipeline.build_pipeline(settings, data_path=str(tmp_path))
+    upstream = tuple(
+        node.name for node in real_dr.what_is_upstream_of("raw_hdb_resale_transactions")
+    )
+    assert not {"raw_hawker_centres", "raw_macro_data"} & set(upstream)
+
+    dr = GraphStubDriver(upstream_names=upstream)
+    monkeypatch.setattr(pipeline, "build_pipeline", lambda s, data_path=None: dr)
+
+    with caplog.at_level("ERROR", logger="egg_n_bacon_housing.utils.bronze"):
+        result = pipeline.run_pipeline(
+            settings,
+            data_path=str(tmp_path),
+            final_vars=["raw_hdb_resale_transactions"],
+            geocoder=InMemoryGeocoder({}),
+        )
+
+    assert result == {"raw_hdb_resale_transactions": "ok"}
+    assert _seeding_errors(caplog) == []
+
+
+def test_narrow_final_var_with_a_reference_node_reports_only_that_file(
+    monkeypatch, tmp_path, caplog
+):
+    """Positive control: a real consumer still gets seeded and reported."""
+    pipeline = _get_pipeline_module()
+    dr = GraphStubDriver(upstream_names=("raw_hawker_centres",))
+    monkeypatch.setattr(pipeline, "build_pipeline", lambda s, data_path=None: dr)
+
+    with caplog.at_level("ERROR", logger="egg_n_bacon_housing.utils.bronze"):
+        pipeline.run_pipeline(
+            settings,
+            data_path=str(tmp_path),
+            final_vars=["raw_hawker_centres"],
+            geocoder=InMemoryGeocoder({}),
+        )
+
+    errors = _seeding_errors(caplog)
+    assert len(errors) == 1
+    assert "HawkerCentresGEOJSON.geojson" in errors[0]
+    assert "BusStops.geojson" not in errors[0]
+    assert "sora_rates.parquet" not in errors[0]
+
+
+def test_graph_less_driver_keeps_full_stage_seeding(monkeypatch, tmp_path, caplog):
+    """Regression: normal/test drivers without a graph keep the previous behavior."""
+    pipeline = _get_pipeline_module()
+
+    class DummyDriver:
+        def execute(self, final_vars, inputs=None):
+            return {name: "ok" for name in final_vars}
+
+    monkeypatch.setattr(pipeline, "build_pipeline", lambda s, data_path=None: DummyDriver())
+
+    with caplog.at_level("ERROR", logger="egg_n_bacon_housing.utils.bronze"):
+        pipeline.run_pipeline(settings, data_path=str(tmp_path), geocoder=InMemoryGeocoder({}))
+
+    errors = _seeding_errors(caplog)
+    assert len(errors) == 1
+    assert "BusStops.geojson" in errors[0]
+    assert "sora_rates.parquet" in errors[0]
+
+
+def test_all_stage_seeds_every_reference_file(monkeypatch, tmp_path, caplog):
+    """The 'all' stage upstream reaches every consumer, so seeding stays complete."""
+    pipeline = _get_pipeline_module()
+    real_dr = pipeline.build_pipeline(settings, data_path=str(tmp_path))
+    upstream = tuple(node.name for node in real_dr.what_is_upstream_of(*pipeline.STAGE_VARS["all"]))
+    dr = GraphStubDriver(upstream_names=upstream)
+    monkeypatch.setattr(pipeline, "build_pipeline", lambda s, data_path=None: dr)
+
+    with caplog.at_level("ERROR", logger="egg_n_bacon_housing.utils.bronze"):
+        pipeline.run_pipeline(
+            settings, data_path=str(tmp_path), stage="all", geocoder=InMemoryGeocoder({})
+        )
+
+    errors = _seeding_errors(caplog)
+    assert len(errors) == 1
+    assert "Missing 11 bronze/external input(s)" in errors[0]

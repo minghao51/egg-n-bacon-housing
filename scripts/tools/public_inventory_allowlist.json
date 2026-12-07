@@ -1,0 +1,217 @@
+{
+  "schemaVersion": 1,
+  "status": "APPROVED — effective 2026-12-04",
+  "approval": {
+    "status": "approved",
+    "approvedOn": "2026-12-04",
+    "authority": "parent/owner of the application reliability programme (explicit instruction: approved scoped strict rollout of R08/F10)",
+    "scope": "This file is the authoritative publication inventory for app/public -> app/dist, together with the two catalog metadata exceptions recorded below and nothing else."
+  },
+  "notes": [
+    "This file IS the approved publication inventory for app/public -> app/dist (approval above, effective 2026-12-04).",
+    "Every published file must match exactly one group below, and every change here must be re-approved; the inventory is the review surface and an unapproved change fails the gate.",
+    "There is deliberately no data/** catch-all: grouped patterns are suffix- and shape-constrained and carry file/size ceilings, so an added file needs an inventory change.",
+    "An exception must record its approver side (authority above), owner, rationale and an expiry. It suppresses only its exact scoped findings; past `expires` it fails closed (no suppression, findings become violations, run cannot go green).",
+    "The baseline manifests are not a complete inventory (they name 25 of the 86 data files); the groups below are what makes the rest explicit.",
+    "Owners are the code paths that produce or maintain the assets, not individual people."
+  ],
+  "groups": [
+    {
+      "id": "site-root",
+      "owner": "app/astro.config.mjs + app/public (frontend implementation ledger)",
+      "purpose": "Static root markers copied verbatim into the artifact: GitHub Pages Jekyll bypass (.nojekyll) and the site favicon.",
+      "content": "text",
+      "scope": [
+        "public",
+        "dist"
+      ],
+      "exact": [
+        ".nojekyll",
+        "favicon.svg"
+      ]
+    },
+    {
+      "id": "data-contract-docs",
+      "owner": "app/public/data/README.md (data publication contract, maintained with scripts/export_app_data.py)",
+      "purpose": "The published app-data provenance/contract README rendered at /data/README.md.",
+      "content": "text",
+      "scope": [
+        "public",
+        "dist"
+      ],
+      "exact": [
+        "data/README.md"
+      ]
+    },
+    {
+      "id": "data-contract-manifest",
+      "owner": "scripts/export_app_data.py (required-key/shape contract consumed by app/scripts/validate-data.mjs)",
+      "purpose": "Required-file and schema-shape manifest for the app data tree.",
+      "content": "json",
+      "scope": [
+        "public",
+        "dist"
+      ],
+      "exact": [
+        "data/manifest.json"
+      ]
+    },
+    {
+      "id": "dashboard-payload",
+      "owner": "scripts/export_app_data.py (platinum -> app data exporter)",
+      "purpose": "The seven exported dashboard payloads; hashes, byte counts and metric scopes are recorded in dashboard-release.json.",
+      "content": "json",
+      "scope": [
+        "public",
+        "dist"
+      ],
+      "exact": [
+        "data/amenity_summary.json.gz",
+        "data/dashboard_leaderboard.json.gz",
+        "data/dashboard_overview.json.gz",
+        "data/dashboard_segments.json.gz",
+        "data/dashboard_trends.json.gz",
+        "data/hotspots.json.gz",
+        "data/map_metrics.json.gz"
+      ]
+    },
+    {
+      "id": "dashboard-release",
+      "owner": "scripts/export_app_data.py (publication-compatibility manifests)",
+      "purpose": "Publication identity manifests: v1 dashboard release sidecar and the v2 observed-pack generation/cutoff manifest used by the explorer.",
+      "content": "json",
+      "scope": [
+        "public",
+        "dist"
+      ],
+      "exact": [
+        "data/dashboard-release.json",
+        "data/dashboard-release-v2.json"
+      ]
+    },
+    {
+      "id": "research-extract",
+      "owner": "research/analytics maintainers (refresh methods documented in docs/analytics/README.md and app/public/data/README.md)",
+      "purpose": "Segments, interactive-tool and analytics extracts consumed by the studies/tools surfaces. Independent of the dashboard exporter vintage; each keeps its own published provenance.",
+      "content": "json",
+      "scope": [
+        "public",
+        "dist"
+      ],
+      "exact": [
+        "data/analytics/feature_impact.json.gz",
+        "data/analytics/predictive_analytics.json.gz",
+        "data/analytics/rental_hotspots_2024-01_2025-01.json.gz",
+        "data/analytics/spatial_analysis.json.gz",
+        "data/interactive_tools/affordability_metrics.json.gz",
+        "data/interactive_tools/lease_decay_analysis.json.gz",
+        "data/interactive_tools/mrt_cbd_impact.json.gz",
+        "data/interactive_tools/spatial_hotspots.json.gz",
+        "data/segments_enhanced.json.gz"
+      ]
+    },
+    {
+      "id": "research-figure",
+      "owner": "research notebooks/generators under docs/analytics/ (figures referenced by the published articles)",
+      "purpose": "Deliberate research figures rendered by the analytics articles. Generated output, not hand-edited assets: the pattern is constrained to PNGs under data/analysis/ and the case/size ceilings force a reviewed inventory change when figures are added or grow.",
+      "content": "binary",
+      "scope": [
+        "public",
+        "dist"
+      ],
+      "pattern": "data/analysis/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\\.png",
+      "maxFiles": 55,
+      "maxBytes": 8388608
+    },
+    {
+      "id": "reference-geometry",
+      "owner": "scripts/export_app_data.py + scripts/generate_catalog.py (planning-area GeoJSON source under data/manual/geojsons/)",
+      "purpose": "Planning-area boundaries served to the map/leaderboard; published both raw and gzipped for the two consumers.",
+      "content": "geojson",
+      "scope": [
+        "public",
+        "dist"
+      ],
+      "exact": [
+        "data/planning_areas.geojson",
+        "data/planning_areas.geojson.gz"
+      ]
+    },
+    {
+      "id": "catalog",
+      "owner": "scripts/generate_catalog.py (dataset catalog; drift-checked in deploy.yml)",
+      "purpose": "The published data catalog: one JSONL record per bronze/silver/gold/platinum parquet dataset with schema, lineage and row-count metadata.",
+      "content": "jsonl",
+      "scope": [
+        "public",
+        "dist"
+      ],
+      "exact": [
+        "data/catalog.jsonl.gz"
+      ]
+    },
+    {
+      "id": "observed-generation",
+      "owner": "scripts/export_app_data.py v2 observed-pack export (generation ids are content-derived)",
+      "purpose": "Historical observed-pack generations under content-addressed 64-hex generation directories. Intentional historical files: an older generation stays published so a link to a verified edition keeps resolving, and each file name is one of the six supported v2 pack payloads. The pattern is constrained to that generation shape, and the file ceiling forces a reviewed inventory change before a new generation set is added.",
+      "content": "json",
+      "scope": [
+        "public",
+        "dist"
+      ],
+      "pattern": "data/observed/[0-9a-f]{64}/(?:area-monthly-all|area-monthly-condo|area-monthly-ec|area-monthly-hdb|periods|summary)\\.json\\.gz",
+      "maxFiles": 48,
+      "maxBytes": 33554432
+    },
+    {
+      "id": "astro-pages",
+      "owner": "app/src/pages/** via the Astro build (bun run build / build:pages)",
+      "purpose": "Generated HTML routes. Build output only: never a source-controlled file, never reformatted, inventoried and scanned here but excluded from the source-formatting hooks.",
+      "content": "text",
+      "scope": [
+        "dist"
+      ],
+      "pattern": "(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\\.html",
+      "maxFiles": 400,
+      "maxBytes": 134217728
+    },
+    {
+      "id": "astro-assets",
+      "owner": "app/src/** client islands via the Astro/Vite build",
+      "purpose": "Generated hashed client assets (JavaScript islands and CSS bundles). Build output only; scanned here so an inlined credential is reported before upload, and any new asset type (font, image, wasm) requires an explicit inventory entry.",
+      "content": "text",
+      "scope": [
+        "dist"
+      ],
+      "pattern": "_astro/[A-Za-z0-9_.-]+\\.(?:js|css)",
+      "maxFiles": 300,
+      "maxBytes": 134217728
+    }
+  ],
+  "exceptions": [
+    {
+      "id": "catalog-parquet-column-metadata",
+      "rule": "person-field-key",
+      "file": "data/catalog.jsonl.gz",
+      "pathPrefixes": [
+        ".parquet.columns"
+      ],
+      "rationale": "The catalog records the COLUMN NAMES of bronze/silver/gold/platinum parquet datasets (HDB source columns such as block, street_name, address, postal_code, telephone_no, email_address) together with parquet type, null counts and descriptions. It publishes schema metadata about columns, not row values, so the field-name rule (which protects published records) does not indicate a person-level disclosure here. Values never enter this file; row-level publication remains prohibited. Approved for the recorded field-name metadata paths only, with a six-month expiry.",
+      "owner": "scripts/generate_catalog.py (data platform)",
+      "approvedOn": "2026-12-04",
+      "expires": "2027-06-04"
+    },
+    {
+      "id": "catalog-schema-field-metadata",
+      "rule": "person-field-key",
+      "file": "data/catalog.jsonl.gz",
+      "pathPrefixes": [
+        ".schema.fields"
+      ],
+      "rationale": "Same scope as catalog-parquet-column-metadata for the Pydantic schema section: field names, types, nullability and defaults are described; no field values are published. Approved for the recorded field-name metadata paths only, with a six-month expiry.",
+      "owner": "scripts/generate_catalog.py (data platform)",
+      "approvedOn": "2026-12-04",
+      "expires": "2027-06-04"
+    }
+  ]
+}

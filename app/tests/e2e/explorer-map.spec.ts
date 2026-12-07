@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
 import { expectPageToLoadWithoutErrors } from "./utils/pageHealth";
-import { servePackBytesFromDisk } from "./utils/servePackBytes";
 
 /**
  * `/explore` map and table views.
@@ -15,13 +14,6 @@ import { servePackBytesFromDisk } from "./utils/servePackBytes";
 
 /** The 2 MB geometry plus projection can take a moment on a cold cache. */
 const MAP_TIMEOUT = 30_000;
-
-// Tests that do not pin a legacy era open on the published window, and preview
-// re-labels `.gz` with `Content-Encoding`. Serve the pinned pack bytes raw so the
-// verification path under test is the same one the deployed host exercises.
-test.beforeEach(async ({ page }) => {
-  await servePackBytesFromDisk(page);
-});
 
 function mapFigure(page: Page) {
   return page.getByRole("figure");
@@ -125,9 +117,11 @@ test.describe("Explore map view", () => {
 
     const angMoKio = mapFigure(page).locator('a[href*="/areas/ang-mo-kio?"]');
     await expect(angMoKio).toHaveCount(1);
+    // The link carries the whole selection plus the view it was clicked from, so
+    // returning from the fieldnote restores the map (R09/F16).
     await expect(angMoKio).toHaveAttribute(
       "href",
-      /\/areas\/ang-mo-kio\?from=explore&property=hdb&period=year_2025$/,
+      /\/areas\/ang-mo-kio\?from=explore&property=hdb&period=year_2025&view=map$/,
     );
 
     // The tooltip/title names the area and the value it is coloured by.
@@ -277,11 +271,12 @@ test.describe("Explore table view", () => {
     await expect(table.getByRole("cell", { name: "971" })).toBeVisible();
     await expect(table.locator("tbody tr")).toHaveCount(25);
 
-    // The caption names the joint section and explains N/A.
-    await expect(
-      table.getByText("map_metrics.year_2025_hdb").first(),
-    ).toBeVisible();
-    await expect(table.getByText(/N\/A means/)).toBeVisible();
+    // The section and the N/A explanation sit beside the table, not inside its
+    // horizontal scroll box (R06): on a phone a caption that scrolls sideways
+    // with the columns is provenance the reader cannot see by default.
+    const provenance = page.locator('[data-explorer-table-provenance="true"]');
+    await expect(provenance).toContainText("map_metrics.year_2025_hdb");
+    await expect(provenance).toContainText(/N\/A means/);
 
     // Rows keep their fieldnote link.
     await expect(

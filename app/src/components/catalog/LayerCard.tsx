@@ -1,33 +1,47 @@
 import type { CatalogLayer } from "@/types/catalog";
 import { humanSize } from "@/types/catalog";
 
+/**
+ * Light-theme layer palette (R11 follow-up A).
+ *
+ * The site is light-only (`cross-page.spec.ts` pins that and offers no dark
+ * toggle), so these are the palette's only values: each layer is a pale tint of
+ * its own hue with dark ink from the same hue. Measured against the composited
+ * card background: headings 8.38:1–13.98:1, muted body copy 5.85:1–6.07:1, and
+ * the layer dot 4.55:1–6.51:1 (non-text 3:1). Each of those claims is asserted in
+ * `app/tests/e2e/a11y-journeys.spec.ts` against the computed styles, the dot
+ * included — so a palette edit that drops the dot below 3:1 fails the suite
+ * rather than quietly contradicting this comment. The card border is decorative —
+ * the link's accessible name is the heading inside it — so it is deliberately
+ * a light hairline rather than a 3:1 boundary.
+ */
 const LAYER_COLOR_CLASSES: Record<
   string,
   { bg: string; border: string; text: string; dot: string }
 > = {
   bronze: {
-    bg: "bg-amber-950/30",
-    border: "border-amber-800/50",
-    text: "text-amber-300",
-    dot: "bg-amber-500",
+    bg: "bg-amber-50",
+    border: "border-amber-300",
+    text: "text-amber-900",
+    dot: "bg-amber-700",
   },
   silver: {
-    bg: "bg-slate-800/30",
-    border: "border-slate-700/50",
-    text: "text-slate-300",
-    dot: "bg-slate-400",
+    bg: "bg-slate-50",
+    border: "border-slate-300",
+    text: "text-slate-800",
+    dot: "bg-slate-500",
   },
   gold: {
-    bg: "bg-yellow-950/30",
-    border: "border-yellow-800/50",
-    text: "text-yellow-300",
-    dot: "bg-yellow-500",
+    bg: "bg-yellow-50",
+    border: "border-yellow-300",
+    text: "text-yellow-900",
+    dot: "bg-yellow-700",
   },
   platinum: {
-    bg: "bg-purple-950/30",
-    border: "border-purple-800/50",
-    text: "text-purple-300",
-    dot: "bg-purple-400",
+    bg: "bg-purple-50",
+    border: "border-purple-300",
+    text: "text-purple-900",
+    dot: "bg-purple-700",
   },
 };
 

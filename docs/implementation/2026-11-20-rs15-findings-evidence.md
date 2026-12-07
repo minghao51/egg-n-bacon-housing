@@ -1,6 +1,6 @@
 # RS15 — findings evidence
 
-Machine-readable ledger: `docs/implementation/artifacts/rs15-findings-evidence.json`, SHA-256 `f20b2a6221f8c563b661725726931f299fc7d4f53831bbf03063f04e9c143086` (138,705 bytes).
+Machine-readable ledger: `docs/implementation/artifacts/rs15-findings-evidence.json`, SHA-256 `691ba2caa66588fb64a60982e85bd02e462b72358dc032938afbba4bb118e069` (138,901 bytes).
 
 Prepared by `repo-agent/session-2026-11-20`. This pack records a measured register of the fifteen RF08 series and nothing else: it re-measures no study's subject, restates no sibling's figure, and asserts no sign-off.
 

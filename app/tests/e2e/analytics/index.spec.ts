@@ -1,9 +1,13 @@
 import { test, expect } from "@playwright/test";
+import { waitForIslandsHydrated } from "../utils/hydration";
 import { expectPageToLoadWithoutErrors } from "../utils/pageHealth";
 
 test.describe("Analytics Index Page", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/analytics/");
+    // Filtering is a controlled island: typing before hydration resets the
+    // field and the result count never changes.
+    await waitForIslandsHydrated(page);
   });
 
   test("should load analytics index page", async ({ page }) => {

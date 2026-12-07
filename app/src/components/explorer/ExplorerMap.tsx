@@ -126,9 +126,13 @@ function binRangeLabel(metric: ExplorerMetric, bin: Bin): string {
     : `${min} to under ${max}`;
 }
 
+/**
+ * Fieldnote link for one map shape: the whole selection plus `view=map`, so the
+ * return link comes back to the map (R09/F16).
+ */
 function areaHrefFor(slug: string, selection: ExplorerSelection): string {
   const base = import.meta.env.BASE_URL.replace(/\/$/, "");
-  return `${base}${areaHref(slug, selection)}`;
+  return `${base}${areaHref(slug, selection, "map")}`;
 }
 
 /**
@@ -551,14 +555,16 @@ export default function ExplorerMap({ dataset, selection }: ExplorerMapProps) {
         {dataset.kind === "pack" ? (
           <>
             Data: the verified <code className="font-mono">observed pack</code>{" "}
-            &mdash; <code className="font-mono">{dataset.periodId}</code>,
-            generation <code className="font-mono">{dataset.generation}</code>{" "}
+            &mdash; <code className="wrap-token font-mono">{dataset.periodId}</code>,
+            generation <code className="wrap-token font-mono">{dataset.generation}</code>{" "}
             &mdash; the same rows as the list and the table.
           </>
         ) : (
           <>
             Data:{" "}
-            <code className="font-mono">map_metrics.{dataset.section}</code>{" "}
+            <code className="wrap-token font-mono">
+              map_metrics.{dataset.section}
+            </code>{" "}
             &mdash; the same joint section as the list and the table.
           </>
         )}

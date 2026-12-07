@@ -196,6 +196,24 @@
 }
 
 /*
+ * Long provenance tokens (R06/F08).
+ *
+ * A published pack generation is 64 characters with no break opportunity, and
+ * an error message can name a data path of the same shape. At 320-390px either
+ * one is wider than the viewport, so an unwrapped token pushes the *document's*
+ * scroll width past the screen and the whole route scrolls sideways.
+ *
+ * This rule only allows a break inside the token (`anywhere` also lets it
+ * shrink the min-content width of a flex/grid item, which `break-word` cannot).
+ * It never truncates, ellipsizes, clips or hides anything: the full identifier
+ * stays readable, because it is provenance. Horizontal overflow for tables is
+ * kept in their own named scroll regions instead.
+ */
+.wrap-token {
+  overflow-wrap: anywhere;
+}
+
+/*
  * Bounded evidence tables (S11).
  *
  * `rehypeWrapTables` in `astro.config.mjs` wraps every rendered markdown table

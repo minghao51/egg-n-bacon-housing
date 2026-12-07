@@ -1,5 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
+import { waitForIslandsHydrated } from "./utils/hydration";
+
 /**
  * S10 integration regressions.
  *
@@ -89,6 +91,8 @@ test.describe("Modal dialogs", () => {
     page,
   }) => {
     await page.goto("/dashboard/leaderboard");
+    // The guide's trigger is server-rendered; wait for the island before acting.
+    await waitForIslandsHydrated(page);
     const trigger = page.getByRole("button", {
       name: "View metric definitions",
     });

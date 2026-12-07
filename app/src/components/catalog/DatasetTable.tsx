@@ -96,7 +96,7 @@ export default function DatasetTable({ rows, baseUrl }: DatasetTableProps) {
         header: "Declared schema",
         cell: (info) =>
           info.getValue() ? (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-900/20 text-green-400 border border-green-700">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-50 text-green-900 border border-green-700">
               Pydantic
             </span>
           ) : (
@@ -107,10 +107,13 @@ export default function DatasetTable({ rows, baseUrl }: DatasetTableProps) {
         header: "Artifact presence",
         cell: (info) => {
           const status = info.getValue();
+          // Light-theme status palette (R11 follow-up A): dark ink on a pale
+          // tint of the same hue. Measured 8.70:1 (green), 8.75:1 (amber) and
+          // 9.16:1 (red) against the composited tint, against 1.18–1.57:1 before.
           const colors: Record<string, string> = {
-            available: "bg-green-900/20 text-green-400 border-green-700",
-            missing: "bg-amber-900/20 text-amber-400 border-amber-700",
-            error: "bg-red-900/20 text-red-400 border-red-700",
+            available: "bg-green-50 text-green-900 border-green-700",
+            missing: "bg-amber-50 text-amber-900 border-amber-700",
+            error: "bg-red-50 text-red-900 border-red-700",
           };
           return (
             <span

@@ -320,6 +320,7 @@ async function verifyAssetsDetailed(
   manifest: ReleaseManifest,
   assets: Record<string, ArrayBuffer | Uint8Array>,
   only?: string[],
+  decompress?: (bytes: Uint8Array<ArrayBuffer>) => Promise<Uint8Array | null>,
 ): Promise<AssetVerification> {
   const targets = only ?? manifest.assets.map((asset) => asset.path);
   const recorded = new Map(
@@ -343,7 +344,7 @@ async function verifyAssetsDetailed(
     const rawSha = await sha256Hex(view);
     // Decode once, so the digest and the payload a caller renders come from the
     // same buffer.
-    const content = await decodedContent(view);
+    const content = await decodedContent(view, decompress);
     const contentSha = content === null ? null : await sha256Hex(content);
     let ok = false;
 
@@ -404,8 +405,15 @@ export async function verifyReleaseAssets(
   manifest: ReleaseManifest,
   assets: Record<string, ArrayBuffer | Uint8Array>,
   only?: string[],
+  decompress?: (bytes: Uint8Array<ArrayBuffer>) => Promise<Uint8Array | null>,
 ): Promise<string[]> {
-  return (await verifyAssetsDetailed(manifest, assets, only)).problems;
+  const { problems } = await verifyAssetsDetailed(
+    manifest,
+    assets,
+    only,
+    decompress,
+  );
+  return problems;
 }
 
 /**
@@ -438,12 +446,28 @@ function unverifiedCheck(
   return { status, manifest, mismatches, payloads: {}, evidence: {} };
 }
 
-/** Decode a response body that may or may not still be gzip-compressed. */
+/**
+ * Decode a gzip body into the payload bytes a browser would hash.
+ *
+ * The default is the browser's own `DecompressionStream`, so a verify call in a
+ * page needs nothing passed. Test runtimes without that global (Bun) can supply
+ * an equivalent gzip decoder, which is what lets the shared fixture corpus
+ * verify real exported `.gz` bytes on both the build and client boundaries.
+ */
 async function decodedContent(
   view: Uint8Array<ArrayBuffer>,
+  decompress?: (bytes: Uint8Array<ArrayBuffer>) => Promise<Uint8Array | null>,
 ): Promise<Uint8Array<ArrayBuffer> | null> {
   const gzipMagic = view.byteLength > 1 && view[0] === 0x1f && view[1] === 0x8b;
   if (!gzipMagic) return view;
+  if (decompress !== undefined) {
+    try {
+      const decoded = await decompress(view);
+      return decoded === null ? null : toByteView(decoded);
+    } catch {
+      return null;
+    }
+  }
   if (typeof DecompressionStream === "undefined") return null;
   try {
     const stream = new Response(view).body;
@@ -503,6 +527,11 @@ export async function loadReleaseCheck(options: {
   assetUrls: Record<string, string>;
   verifyOnly?: string[];
   fetcher?: typeof fetch;
+  /**
+   * Gzip decoder for the decoded-content digest. Defaults to the browser's
+   * `DecompressionStream`; test runtimes pass an equivalent implementation.
+   */
+  decompress?: (bytes: Uint8Array<ArrayBuffer>) => Promise<Uint8Array | null>;
 }): Promise<ReleaseCheck> {
   const doFetch: typeof fetch = options.fetcher ?? globalThis.fetch;
 
@@ -590,6 +619,7 @@ export async function loadReleaseCheck(options: {
       manifest,
       supplied,
       fetchedTargets,
+      options.decompress,
     );
     const mismatches: string[] = [...problems];
 

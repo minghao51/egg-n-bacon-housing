@@ -26,6 +26,7 @@ declare module "bun:test" {
     toBeCloseTo(expected: number, precision?: number): void;
     toContain(expected: unknown): void;
     toHaveLength(expected: number): void;
+    toMatch(expected: RegExp | string): void;
     toThrow(expected?: string | RegExp | Error): void;
   }
 
@@ -34,5 +35,6 @@ declare module "bun:test" {
   export function it(name: string, fn: AsyncFn): void;
   export function beforeEach(fn: AsyncFn): void;
   export function afterEach(fn: AsyncFn): void;
+  export function afterAll(fn: AsyncFn): void;
   export function expect(actual: unknown): Matchers;
 }

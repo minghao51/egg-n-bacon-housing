@@ -1,7 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
 
-import { servePackBytesFromDisk } from "./utils/servePackBytes";
-
 /**
  * `/areas/[slug]` area fieldnote (slice S6).
  *
@@ -11,12 +9,6 @@ import { servePackBytesFromDisk } from "./utils/servePackBytes";
  * comparison must render), and to the explorer → fieldnote → explorer round
  * trip.
  */
-
-// Tests that start on /explore read the shipped v2 default window; serve the
-// pinned pack bytes raw so preview's `.gz` re-labelling cannot mask the path.
-test.beforeEach(async ({ page }) => {
-  await servePackBytesFromDisk(page);
-});
 
 function areaList(page: Page) {
   return page.getByRole("list", { name: "Planning areas" });
@@ -34,8 +26,9 @@ test.describe("Area fieldnote", () => {
   }) => {
     await page.goto("/areas/tampines");
 
-    // One page heading: the area name.
-    await expect(page.locator("h1")).toHaveCount(1);
+    // One page heading: the area name. Scoped to `main` so the Astro dev
+    // toolbar's shadow-root headings (dev only) cannot inflate the count.
+    await expect(page.locator("main h1")).toHaveCount(1);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Tampines",
     );
@@ -576,5 +569,354 @@ test.describe("Area monthly history", () => {
       timeout: 20_000,
     });
     await expect(page.locator("[data-history-error]")).toHaveCount(0);
+  });
+
+  test("an edited generation identity is rejected before any value renders", async ({
+    page,
+  }) => {
+    // F06: the panel used to parse the manifest (schema + asset hashes) without
+    // recomputing its generation identity, so a manifest edited around its
+    // payloads still rendered verified-looking rows. It now uses the same
+    // verified-manifest operation as the core pack loader.
+    await page.route("**/data/dashboard-release-v2.json", async (route) => {
+      const response = await route.fetch();
+      const manifest = (await response.json()) as Record<string, unknown>;
+      await route.fulfill({
+        json: { ...manifest, generation: "0".repeat(64) },
+      });
+    });
+
+    await page.goto("/areas/punggol");
+    await waitForHistoryIsland(page);
+    await page.locator("[data-history-load]").click();
+
+    const error = page.locator("[data-history-error]");
+    await expect(error).toBeVisible({ timeout: 20_000 });
+    await expect(error).toContainText(/generation mismatch/i);
+    await expect(page.locator("[data-history-table]")).toHaveCount(0);
+  });
+
+  /**
+   * R05/F07: a re-verification that fails must not delete rows the reader has
+   * already been shown as verified. Each case loads a real verified table, then
+   * breaks exactly one boundary before pressing "Re-verify this payload".
+   */
+  test("keeps the last verified rows when a refresh cannot read the manifest", async ({
+    page,
+  }) => {
+    await page.goto("/areas/punggol");
+    await waitForHistoryIsland(page);
+    await page.locator("[data-history-load]").click();
+
+    const table = page.locator("[data-history-table]");
+    await expect(table).toBeVisible({ timeout: 20_000 });
+    const readRows = () =>
+      page
+        .locator("[data-history-row]")
+        .evaluateAll((rows) => rows.map((row) => row.textContent ?? ""));
+    const verifiedRows = await readRows();
+    expect(verifiedRows.length).toBeGreaterThan(6);
+
+    await page.route("**/data/dashboard-release-v2.json", (route) =>
+      route.fulfill({
+        status: 503,
+        contentType: "text/plain",
+        body: "service unavailable",
+      }),
+    );
+    await page.locator("[data-history-refresh]").click();
+
+    const notice = page.locator("[data-history-refresh-error]");
+    await expect(notice).toBeVisible({ timeout: 20_000 });
+    await expect(notice).toContainText(/last verified values/i);
+    // It names the generation and cutoff those rows were verified against, so
+    // last-verified values cannot read as a newly verified release.
+    await expect(notice).toContainText(/still belongs to release/i);
+    await expect(notice).toContainText(/cutoff 2026-10/);
+    // The rows are unchanged and the blocking error state was not entered.
+    await expect(table).toBeVisible();
+    expect(await readRows()).toEqual(verifiedRows);
+    await expect(page.locator("[data-history-error]")).toHaveCount(0);
+
+    // Restoring the manifest and retrying succeeds and clears the warning.
+    await page.unroute("**/data/dashboard-release-v2.json");
+    await page.locator("[data-history-refresh-retry]").click();
+    await expect(page.locator("[data-history-refresh-error]")).toHaveCount(0, {
+      timeout: 20_000,
+    });
+    await expect(table).toBeVisible();
+    expect(await readRows()).toEqual(verifiedRows);
+  });
+
+  test("keeps the last verified rows when the refreshed payload fails verification", async ({
+    page,
+  }) => {
+    await page.goto("/areas/punggol");
+    await waitForHistoryIsland(page);
+    await page.locator("[data-history-load]").click();
+
+    const table = page.locator("[data-history-table]");
+    await expect(table).toBeVisible({ timeout: 20_000 });
+    const verifiedRows = await page
+      .locator("[data-history-row]")
+      .evaluateAll((rows) => rows.map((row) => row.textContent ?? ""));
+
+    // Serve bytes that are not the pinned payload: the size/hash gate inside
+    // `loadObservedHistory` rejects them before any row is built from them.
+    await page.route("**/area-monthly-hdb.json.gz", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/gzip",
+        body: "not the published payload",
+      }),
+    );
+    await page.locator("[data-history-refresh]").click();
+
+    const notice = page.locator("[data-history-refresh-error]");
+    await expect(notice).toBeVisible({ timeout: 20_000 });
+    await expect(notice).toContainText(/expected \d+ bytes/);
+    await expect(table).toBeVisible();
+    expect(
+      await page
+        .locator("[data-history-row]")
+        .evaluateAll((rows) => rows.map((row) => row.textContent ?? "")),
+    ).toEqual(verifiedRows);
+
+    await page.unroute("**/area-monthly-hdb.json.gz");
+    await page.locator("[data-history-refresh-retry]").click();
+    await expect(page.locator("[data-history-refresh-error]")).toHaveCount(0, {
+      timeout: 20_000,
+    });
+    await expect(table).toBeVisible();
+  });
+
+  test("a second re-verification while one is in flight is ignored", async ({
+    page,
+  }) => {
+    await page.goto("/areas/punggol");
+    await waitForHistoryIsland(page);
+    await page.locator("[data-history-load]").click();
+    await expect(page.locator("[data-history-table]")).toBeVisible({
+      timeout: 20_000,
+    });
+
+    // Count only the refresh attempts, not the initial load.
+    const manifestRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("dashboard-release-v2.json"))
+        manifestRequests.push(request.url());
+    });
+    await page.route("**/data/dashboard-release-v2.json", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.fulfill({
+        status: 503,
+        contentType: "text/plain",
+        body: "service unavailable",
+      });
+    });
+
+    const refresh = page.locator("[data-history-refresh]");
+    await refresh.click();
+    await expect(page.locator("[data-history-refresh-status]")).toBeVisible();
+    // Still in flight: the panel reports "Re-verifying…" and the control stays
+    // focusable, so a second click is possible — and must not start a race.
+    await refresh.click();
+
+    await expect(page.locator("[data-history-refresh-error]")).toBeVisible({
+      timeout: 20_000,
+    });
+    expect(manifestRequests).toHaveLength(1);
+    // The focused control still exists after the failure notice appears.
+    await expect(refresh).toBeFocused();
+    await expect(page.locator("[data-history-table]")).toBeVisible();
+  });
+
+  test("a scope change mid-load leaves the new panel loadable", async ({
+    page,
+  }) => {
+    // Review follow-up: an initial load used to be modelled without its request
+    // identity, so when the request was dropped after a scope change the panel
+    // stayed in its "verifying" state with no load control. The closest real UI
+    // path today is moving between area routes (the property type is fixed per
+    // page at build time, and section links are full navigations).
+    await page.goto("/areas/punggol");
+    await waitForHistoryIsland(page);
+
+    // Stall the monthly payload so the load is still in flight when we leave.
+    await page.route("**/area-monthly-hdb.json.gz", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      try {
+        await route.continue();
+      } catch {
+        // The page navigated away, so the request was already abandoned.
+      }
+    });
+    await page.locator("[data-history-load]").click();
+    await expect(page.locator("[data-history-loading]")).toBeVisible();
+
+    await page.goto("/areas/tampines");
+    await waitForHistoryIsland(page);
+    await page.unroute("**/area-monthly-hdb.json.gz");
+
+    // The destination is an explicit idle panel: loadable, and carrying none of
+    // the abandoned request's progress, rows or error.
+    const load = page.locator("[data-history-load]");
+    await expect(load).toBeVisible();
+    await expect(page.locator("[data-history-loading]")).toHaveCount(0);
+    await expect(page.locator("[data-history-table]")).toHaveCount(0);
+    await expect(page.locator("[data-history-error]")).toHaveCount(0);
+    await expect(page.locator("[data-history-refresh-error]")).toHaveCount(0);
+
+    // And it still loads its own verified rows on request.
+    await load.click();
+    await expect(page.locator("[data-history-table]")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.locator("[data-history-row]").first()).toBeVisible();
+  });
+});
+
+/**
+ * R09/F17: the monthly grid follows the fieldnote section.
+ *
+ * The reproduced defect: `AreaHistoryPanel` was given the property type as a
+ * build-time prop, so switching the section to Condominium left an HDB-resale
+ * monthly grid on screen under a condo heading. The section panel now publishes
+ * the section it is showing through `@/utils/area-scope`, and the history panel
+ * follows it — on demand, per property type, and never by relabelling rows that
+ * were verified for something else.
+ */
+test.describe("Area monthly history - section scope (R09)", () => {
+  test.use({ viewport: { width: 1440, height: 1000 } });
+
+  async function waitForHistoryIsland(page: Page) {
+    await page.waitForFunction(() => {
+      const islands = document.querySelectorAll(
+        'astro-island[component-url*="AreaHistoryPanel"]',
+      );
+      return islands.length > 0 && !islands[0]!.hasAttribute("ssr");
+    });
+  }
+
+  function historySection(page: Page) {
+    return page.locator('section[aria-labelledby="area-history-heading"]');
+  }
+
+  test("switching the section before loading retargets the grid without fetching it", async ({
+    page,
+  }) => {
+    const monthlyRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("area-monthly-")) {
+        monthlyRequests.push(request.url());
+      }
+    });
+
+    await page.goto("/areas/tampines");
+    await waitForHistoryIsland(page);
+
+    const history = historySection(page);
+    await expect(history).toHaveAttribute("data-history-property", "hdb");
+    await expect(
+      history.getByRole("button", { name: /load monthly history for HDB resale/i }),
+    ).toBeVisible();
+    // History stays on demand: nothing was downloaded on page load.
+    expect(monthlyRequests).toHaveLength(0);
+
+    await page.getByLabel("Section").selectOption("whole_condo");
+    await expect(page.getByLabel("Section")).toHaveValue("whole_condo");
+
+    await expect(history).toHaveAttribute("data-history-property", "condo");
+    await expect(history.locator("[data-history-scope-change]")).toContainText(
+      /private residential/i,
+    );
+    await expect(
+      history.getByRole("button", {
+        name: /load monthly history for private residential/i,
+      }),
+    ).toBeVisible();
+    // The grid names its own scope: it is a monthly series, not the selected
+    // aggregate period.
+    await expect(history).toContainText(
+      /not the aggregate period selected above/i,
+    );
+    // Still on demand after the switch.
+    expect(monthlyRequests).toHaveLength(0);
+  });
+
+  test("rows verified for HDB are never shown as condo", async ({ page }) => {
+    const monthlyRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("area-monthly-")) {
+        monthlyRequests.push(request.url());
+      }
+    });
+
+    await page.goto("/areas/tampines");
+    await waitForHistoryIsland(page);
+    const history = historySection(page);
+
+    await history.locator("[data-history-load]").click();
+    const table = history.locator("[data-history-table]");
+    await expect(table).toBeVisible({ timeout: 30_000 });
+    expect(monthlyRequests.some((url) => url.includes("area-monthly-hdb"))).toBe(
+      true,
+    );
+    await expect(history.locator("[data-history-row]")).not.toHaveCount(0);
+
+    // A section change is a property-type change: the verified view belongs to
+    // the old identity and must be dropped, not relabelled.
+    await page.getByLabel("Section").selectOption("whole_condo");
+    await expect(history).toHaveAttribute("data-history-property", "condo");
+    await expect(table).toHaveCount(0);
+    await expect(history.locator("[data-history-row]")).toHaveCount(0);
+    await expect(history.locator("[data-history-load]")).toBeVisible();
+    await expect(history.locator("[data-history-scope-change]")).toContainText(
+      /no rows from another property type are shown/i,
+    );
+
+    // Loading the new scope requests the condo payload, and only then.
+    const before = monthlyRequests.length;
+    await history.locator("[data-history-load]").click();
+    await expect(history.locator("[data-history-table]")).toBeVisible({
+      timeout: 30_000,
+    });
+    const fresh = monthlyRequests.slice(before);
+    expect(fresh.length).toBeGreaterThan(0);
+    expect(fresh.every((url) => url.includes("area-monthly-condo"))).toBe(true);
+  });
+
+  test("a section deep link retargets the grid after hydration", async ({
+    page,
+  }) => {
+    // The deep link is the same path a reader arrives on from the explorer with
+    // `property=condo`; the section panel resolves it and publishes the scope.
+    await page.goto("/areas/tampines?property=condo&period=whole");
+    await waitForHistoryIsland(page);
+
+    const history = historySection(page);
+    await expect(page.getByLabel("Section")).toHaveValue("whole_condo");
+    await expect(history).toHaveAttribute("data-history-property", "condo");
+    await expect(history).toContainText(/private residential/i);
+    await expect(history).not.toContainText(/HDB resale/);
+    // No history is fetched just because the section changed.
+    await expect(history.locator("[data-history-table]")).toHaveCount(0);
+    await expect(history.locator("[data-history-load]")).toBeVisible();
+  });
+
+  test("the static HTML keeps the build-time scope without JavaScript", async ({
+    page,
+  }) => {
+    const response = await page.request.get(
+      "/areas/tampines?property=condo&period=whole",
+    );
+    const html = await response.text();
+
+    // A static build cannot read the query, so the island's server-rendered
+    // markup is the default section's property, and the noscript note is what
+    // tells a reader without JavaScript that the URL cannot change it.
+    expect(html).toContain("Fixed build-time scope");
+    expect(html).toContain('data-history-property="hdb"');
+    expect(html).not.toContain('data-history-property="condo"');
   });
 });

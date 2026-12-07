@@ -449,3 +449,71 @@ class TestRunFlag:
 
         assert rc == 0
         assert calls == [(settings, "all")]
+
+
+# ---------------------------------------------------------------------------
+# R10a / F12: future fetched_at must not suppress selection or the warning
+# ---------------------------------------------------------------------------
+
+
+class TestFutureFetchTimestampSelection:
+    def _tree_with_future_resale(self, tmp_path: Path, days_ahead: float):
+        settings, bronze_dir = _make_bronze_tree(tmp_path, condo_age_days=1, resale_age_days=1)
+        _write_manifest(
+            bronze_dir,
+            {
+                "raw_condo_transactions": {"fetched_at": _fetched_at(1), "rows": 5},
+                "raw_hdb_resale": {
+                    "fetched_at": (datetime.now(UTC) + timedelta(days=days_ahead)).isoformat(),
+                    "source": "datagov_api",
+                    "rows": 5,
+                },
+            },
+        )
+        return settings, bronze_dir
+
+    def test_implausibly_future_timestamp_is_selected_for_refresh(self, script, tmp_path, capsys):
+        """Previously age<0 → not stale → the frozen window was never refreshed."""
+        settings, bronze_dir = self._tree_with_future_resale(tmp_path, days_ahead=3)
+
+        rc = script.main(["--stale-only"], settings=settings)
+
+        assert rc == 0
+        assert not (bronze_dir / "raw_hdb_resale.parquet").exists()
+        assert (bronze_dir / "raw_condo_transactions.parquet").exists()  # genuinely fresh, kept
+        assert "raw_hdb_resale" in capsys.readouterr().out
+
+    def test_tolerated_skew_is_not_selected(self, script, tmp_path):
+        """A clock a few hours ahead stays fresh — no churn on every scheduled run."""
+        settings, bronze_dir = self._tree_with_future_resale(tmp_path, days_ahead=0.25)
+
+        rc = script.main(["--stale-only"], settings=settings)
+
+        assert rc == 0
+        assert (bronze_dir / "raw_hdb_resale.parquet").exists()
+
+    def test_is_stale_matches_the_shared_classifier(self, script, tmp_path):
+        settings, bronze_dir = self._tree_with_future_resale(tmp_path, days_ahead=3)
+        threshold = STALE_WARN_DAYS["raw_hdb_resale"]
+
+        assert script.is_stale(bronze_dir, "raw_hdb_resale", threshold) is True
+        assert "raw_hdb_resale" in script.stale_names(bronze_dir)
+
+    def test_age_description_names_the_future_timestamp(self, script, tmp_path):
+        _, bronze_dir = self._tree_with_future_resale(tmp_path, days_ahead=3)
+
+        description = script._age_description(bronze_dir, "raw_hdb_resale")
+
+        assert "in the future" in description
+        assert "age unknown" in description
+        assert "-3 day" not in description
+
+    def test_dry_run_reports_future_without_deleting(self, script, tmp_path, capsys):
+        settings, bronze_dir = self._tree_with_future_resale(tmp_path, days_ahead=3)
+
+        rc = script.main(["--dry-run", "--stale-only"], settings=settings)
+
+        assert rc == 0
+        assert (bronze_dir / "raw_hdb_resale.parquet").exists()
+        out = capsys.readouterr().out
+        assert "in the future" in out

@@ -38,12 +38,29 @@ interface CatalogNodeData {
   layer: string;
 }
 
+/**
+ * Light-theme node palette (R11 follow-up A).
+ *
+ * The node used to paint `#e2e8f0` on a 15 % tint, which measured 1.01:1 against
+ * the light card — effectively invisible — and leaked the edges behind its own
+ * label. The label is now dark ink from the same hue on an opaque pale tint
+ * (8.38:1–13.98:1), with a hairline of the layer colour, one step larger type and
+ * a shadow so a label stays legible where edges cross it.
+ */
+const NODE_STYLES: Record<string, { text: string; background: string }> = {
+  bronze: { text: "#78350f", background: "#fffbeb" },
+  silver: { text: "#1e293b", background: "#f8fafc" },
+  gold: { text: "#713f12", background: "#fefce8" },
+  platinum: { text: "#4c1d95", background: "#faf5ff" },
+};
+
 function CatalogNode({ data }: NodeProps) {
   // SAFETY: React Flow returns the `data` object this module attached to every
   // node in `initialNodes`, so these fields are always present strings; no other
   // producer creates a `catalog` node.
   const { label, href, layer } = data as unknown as CatalogNodeData;
   const color = LAYER_COLORS[layer] || "#64748b";
+  const palette = NODE_STYLES[layer] ?? NODE_STYLES.bronze;
   return (
     <>
       <Handle
@@ -55,16 +72,18 @@ function CatalogNode({ data }: NodeProps) {
         href={href}
         className="catalog-node"
         style={{
-          background: `${color}25`,
+          background: palette.background,
           border: `1px solid ${color}`,
-          color: "#e2e8f0",
-          fontSize: 11,
-          padding: "8px 12px",
+          color: palette.text,
+          fontSize: 12,
+          fontWeight: 600,
+          padding: "6px 10px",
           borderRadius: 6,
           display: "block",
           width: 196,
           textDecoration: "none",
           cursor: "pointer",
+          boxShadow: "0 1px 2px rgba(23, 46, 51, 0.35)",
         }}
       >
         {label}

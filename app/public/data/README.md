@@ -50,7 +50,24 @@ short window can still publish new payloads beside an older manifest;
 `validate-data` recomputes the hashes and the generation id, and reports that
 mixed state instead of trusting the files. `validate-data` also rejects a
 missing, extra, resized or re-hashed asset, a wrong schema version, and a
-malformed manifest. The manifest describes one exporter generation
+malformed manifest. The sidecar itself is **required**: without
+`dashboard-release.json` the seven dashboard payloads carry no verified
+generation, so `bun run validate-data` fails and every production build with it.
+The only compatibility mode is the explicit, documented flag
+`bun scripts/validate-data.mjs --allow-missing-release`, which warns instead of
+failing for a local tree whose payloads have not been exported yet; it is
+refused whenever a CI marker (`CI`, `GITHUB_ACTIONS`, `GITLAB_CI`, `CIRCLECI`,
+`BUILDKITE`, `TF_BUILD`, `JENKINS_URL`) is set, so it cannot be enabled in CI or
+deploy by accident. Build validation checks each recorded asset three ways — the
+`.gz` bytes' SHA-256, the recorded byte count, and `contentSha256` over the
+decoded payload, hashed in the same domain a browser hashes the body it
+received (never a parse-and-reserialise of the JSON). Published JSON must not
+contain CR bytes: exporter text-mode reads normalise CRLF while a browser hashes
+the inflated bytes verbatim, so such a payload has no single decoded digest and
+is rejected. `--data-dir <path>` points
+the same checks at another tree; the manifest-parity tests use it to execute
+this script against shared fixtures rather than reimplementing its rules. The
+manifest describes one exporter generation
 only: research (`segments_enhanced`, `interactive_tools/*`, `analytics/*`),
 `planning_areas*` and `catalog.jsonl.gz` are not covered and keep their own
 vintages. `generatedAt` is the export time, never source freshness.

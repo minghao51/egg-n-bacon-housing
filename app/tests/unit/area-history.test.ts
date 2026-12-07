@@ -11,8 +11,19 @@ import { describe, expect, it } from "bun:test";
 
 import {
   HISTORY_MONTH_LIMIT,
+  applyHistoryFailure,
+  applyHistorySuccess,
+  beginHistoryLoad,
   buildAreaHistoryView,
+  historyDisplay,
+  historyIdentity,
+  historyStateIdentity,
   monthStatusLabel,
+  resetHistoryForIdentity,
+  visibleHistoryView,
+  type HistoryPanelState,
+  type HistoryRequest,
+  type VerifiedHistory,
 } from "@/utils/area-history";
 import {
   parseMonthlyHistory,
@@ -157,5 +168,166 @@ describe("monthly history view", () => {
         psfObservations: 12,
       }),
     ).toBe("");
+  });
+});
+
+/**
+ * R05/F07 panel state: a failed re-verification must keep the last verified
+ * rows and their release identity, and a view committed for one request must
+ * never be shown (or replaced) under another.
+ */
+describe("last-verified panel state", () => {
+  const requestA: HistoryRequest = {
+    base: "",
+    property: "hdb",
+    areaId: "PUNGGOL",
+  };
+  const requestB: HistoryRequest = {
+    base: "",
+    property: "hdb",
+    areaId: "TAMPINES",
+  };
+  const identityA = historyIdentity(requestA);
+  const identityB = historyIdentity(requestB);
+
+  function ready(identity = identityA): VerifiedHistory {
+    return {
+      identity,
+      view: buildAreaHistoryView(syntheticHistory(), "SG"),
+      generation: "a".repeat(64),
+      cutoffMonth: "2026-10",
+    };
+  }
+
+  it("identifies a request by base, property type and area", () => {
+    expect(historyIdentity(requestA)).toBe(historyIdentity({ ...requestA }));
+    expect(historyIdentity(requestA)).not.toBe(historyIdentity(requestB));
+    expect(
+      historyIdentity({ ...requestA, property: "ec" }),
+    ).not.toBe(historyIdentity(requestA));
+    expect(
+      historyIdentity({ ...requestA, base: "/egg-n-bacon-housing" }),
+    ).not.toBe(historyIdentity(requestA));
+  });
+
+  it("shows a blocking state only when nothing is verified yet", () => {
+    expect(beginHistoryLoad({ kind: "idle" }, identityA)).toEqual({
+      kind: "loading",
+      identity: identityA,
+    });
+    expect(applyHistoryFailure({ kind: "idle" }, "boom", identityA)).toEqual({
+      kind: "error",
+      identity: identityA,
+      message: "boom",
+    });
+    // Retrying after an initial failure blocks again: there is no table to keep.
+    expect(
+      beginHistoryLoad({ kind: "error", identity: identityA, message: "boom" }, identityA),
+    ).toEqual({ kind: "loading", identity: identityA });
+  });
+
+  it("renders idle, not another request's progress, after a scope change", () => {
+    // The reviewed defect: a loading state carried no identity, so a late
+    // initial response dropped after a prop change left the panel showing
+    // "verifying" for a request it no longer represented — with no load control.
+    const loadingA: HistoryPanelState = { kind: "loading", identity: identityA };
+    expect(historyDisplay(loadingA, identityA)).toEqual({ kind: "loading" });
+    expect(historyDisplay(loadingA, identityB)).toEqual({ kind: "idle" });
+
+    // A stale initial error is equally not B's to show.
+    const errorA: HistoryPanelState = {
+      kind: "error",
+      identity: identityA,
+      message: "503 from the manifest",
+    };
+    expect(historyDisplay(errorA, identityA)).toEqual({
+      kind: "error",
+      message: "503 from the manifest",
+    });
+    expect(historyDisplay(errorA, identityB)).toEqual({ kind: "idle" });
+
+    // The display for another identity then accepts its own attempt normally.
+    expect(beginHistoryLoad(loadingA, identityB)).toEqual({
+      kind: "loading",
+      identity: identityB,
+    });
+    expect(historyStateIdentity(loadingA)).toBe(identityA);
+    expect(historyStateIdentity({ kind: "idle" })).toBeNull();
+  });
+
+  it("resets a previous request's state when the identity changes", () => {
+    const loadingA: HistoryPanelState = { kind: "loading", identity: identityA };
+    expect(resetHistoryForIdentity(loadingA, identityA)).toBe(loadingA);
+    expect(resetHistoryForIdentity(loadingA, identityB)).toEqual({
+      kind: "idle",
+    });
+    // Verified rows are dropped too: they belong to the other request.
+    const readyA = applyHistorySuccess(ready(identityA));
+    expect(resetHistoryForIdentity(readyA, identityB)).toEqual({ kind: "idle" });
+    // Idle has no identity, so it survives any identity.
+    const idle: HistoryPanelState = { kind: "idle" };
+    expect(resetHistoryForIdentity(idle, identityB)).toBe(idle);
+  });
+
+  it("retains the verified rows and identity when a refresh fails", () => {
+    const loaded = applyHistorySuccess(ready());
+    const refreshing = beginHistoryLoad(loaded, identityA);
+    expect(refreshing.kind).toBe("ready");
+    if (refreshing.kind !== "ready") return;
+    expect(refreshing.refreshing).toBe(true);
+    expect(refreshing.verified.view).toBe(loaded.kind === "ready" ? loaded.verified.view : null);
+
+    const failed = applyHistoryFailure(refreshing, "503 from the manifest", identityA);
+    expect(failed.kind).toBe("ready");
+    if (failed.kind !== "ready") return;
+    // Same rows, same identity, warning beside them.
+    expect(failed.verified).toEqual(ready());
+    expect(failed.refreshing).toBe(false);
+    expect(failed.refreshError).toBe("503 from the manifest");
+  });
+
+  it("clears the warning on the next success and replaces rows wholesale", () => {
+    const failed = applyHistoryFailure(
+      applyHistorySuccess(ready()),
+      "payload hash mismatch",
+      identityA,
+    );
+    expect(failed.kind).toBe("ready");
+    if (failed.kind !== "ready") return;
+    expect(failed.refreshError).toBe("payload hash mismatch");
+
+    // A later success is a new release: different generation, its own rows, and
+    // no leftover warning from the failed attempt.
+    const recovered = applyHistorySuccess({
+      identity: identityA,
+      view: buildAreaHistoryView(syntheticHistory(), "EMPTY"),
+      generation: "b".repeat(64),
+      cutoffMonth: "2026-10",
+    });
+    expect(recovered.kind).toBe("ready");
+    if (recovered.kind !== "ready") return;
+    expect(recovered.refreshError).toBeNull();
+    expect(recovered.refreshing).toBe(false);
+    expect(recovered.verified.generation).toBe("b".repeat(64));
+    expect(recovered.verified.view.rows).not.toEqual(
+      (failed.kind === "ready" && failed.verified.view.rows) || [],
+    );
+  });
+
+  it("never relabels a view committed for another request", () => {
+    const loadedB = applyHistorySuccess(ready(identityB));
+    // The panel now represents request A; B's rows must not be shown or edited.
+    expect(visibleHistoryView(loadedB, identityA)).toBeNull();
+    expect(visibleHistoryView(loadedB, identityB)).not.toBeNull();
+
+    const staleFailure = applyHistoryFailure(loadedB, "late failure", identityA);
+    expect(staleFailure).toBe(loadedB);
+    expect(visibleHistoryView(staleFailure, identityB)).not.toBeNull();
+    expect(
+      visibleHistoryView({ kind: "error", identity: identityA, message: "x" }, identityA),
+    ).toBeNull();
+    expect(
+      visibleHistoryView({ kind: "error", identity: identityB, message: "x" }, identityA),
+    ).toBeNull();
   });
 });

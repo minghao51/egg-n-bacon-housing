@@ -1,5 +1,28 @@
 name: Deploy App to GitHub Pages
 
+# R02 (F02) — publication is not an independent build. It depends on the same
+# required validation jobs CI runs (`.github/workflows/ci.yml`, called as a
+# reusable workflow), on a main-branch source, and on the Pages artifact build:
+#
+#   policy (ref must be refs/heads/main)
+#     └─ validate  ──uses ./.github/workflows/ci.yml──>
+#                       lint, typecheck, security, audit-python,
+#                       audit-frontend, catalog, test, frontend, e2e, pages-e2e
+#          └─ build  (frozen install, catalog drift, pages-e2e, route smoke,
+#                     publication inventory + scan (R08), upload-pages-artifact;
+#                     asserts ref + exact SHA)
+#               └─ deploy (protected github-pages environment, deploy-pages,
+#                          route/HTML/CSS curl smoke, then the R03 deployed
+#                          pack-bytes + hydrated-observed-rows smoke)
+#
+# Default GitHub semantics: a job runs only when every job in `needs` succeeded.
+# A failure, cancellation, or unexpected skip of any required job therefore
+# blocks the artifact upload and the deployment. No publication-path job uses
+# `if: always()`, `if: success()` shortcuts or `continue-on-error`.
+#
+# Workflow-level permissions are read-only; only `build` (artifact upload) and
+# `deploy` elevate Pages permissions, and only `deploy` gets `id-token: write`.
+
 on:
   push:
     branches: [main]
@@ -7,19 +30,71 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: "pages"
   cancel-in-progress: false
 
 jobs:
-  build:
+  # Fails the run visibly when a manual dispatch selects any ref other than main
+  # (a branch, tag or raw SHA), instead of letting every job skip silently.
+  # The build job repeats the assertion so removing this job cannot silently
+  # publish an unvalidated ref.
+  policy:
+    name: Publication policy
     runs-on: ubuntu-24.04
+    steps:
+      - name: Require refs/heads/main
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF:-}" != "refs/heads/main" ]; then
+            echo "::error::Publication is allowed only from refs/heads/main; got '${GITHUB_REF:-<unset>}'. A manual dispatch from another ref is rejected."
+            exit 1
+          fi
+          echo "Publication source: ${GITHUB_SHA} (${GITHUB_REF})"
+
+  # The same ten required jobs CI runs. A reusable-workflow call fails if any
+  # called job fails, is cancelled, or is skipped, so this is the single gate
+  # that publication depends on.
+  validate:
+    name: Required validation
+    needs: policy
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build Pages artifact
+    needs: validate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # Publication must be the exact validated commit, never a moving tip.
+      - name: Assert main branch and the triggering SHA
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF:-}" != "refs/heads/main" ]; then
+            echo "::error::Refusing to build for publication from '${GITHUB_REF:-<unset>}'."
+            exit 1
+          fi
+          head_sha="$(git rev-parse HEAD)"
+          if [ "$head_sha" != "${GITHUB_SHA}" ]; then
+            echo "::error::Checked-out commit $head_sha is not the triggering SHA ${GITHUB_SHA}."
+            exit 1
+          fi
+          echo "Building validated SHA ${GITHUB_SHA}"
+
+      # R08 (F10): the public-artifact inventory/scan is a stdlib-only Python tool.
+      # Provision the interpreter from the same pinned action CI uses; the script
+      # itself runs with `--no-project`, so no project dependencies are installed
+      # in this job and the frozen Bun build stays the only build step.
+      - name: Setup Python and uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -72,7 +147,9 @@ jobs:
         # contract on every route, including the catalog pages that the
         # Data & methods destination covers, and the base-path build is where
         # a broken current marker would otherwise reach production unseen.
-        run: bunx playwright test tests/e2e/pages-base.spec.ts tests/e2e/nav-current.spec.ts
+        # `artifact-delivery` derives its base path from the page it loads, so it
+        # also covers raw pack delivery and traversal refusal under the prefix.
+        run: bunx playwright test tests/e2e/pages-base.spec.ts tests/e2e/artifact-delivery.spec.ts tests/e2e/nav-current.spec.ts
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@v4
@@ -108,6 +185,40 @@ jobs:
           grep -q "Data Catalog" dist/catalog/index.html
           echo "✅ Built routes contain the expected headings"
 
+      # R08 (F10): the publication surface is inventoried and scanned before it can
+      # be uploaded. The approved inventory lives in
+      # scripts/tools/public_inventory_allowlist.json; the tool fails the job on an
+      # unlisted/undeclared file, an artifact/source mismatch, a credential-shaped
+      # string, a prohibited person-level field, a malformed or oversized payload,
+      # a symlinked entry, or an expired approval. This step must stay before the
+      # upload: it is the only thing that reads the built artifact as a
+      # publication surface rather than as a build output.
+      - name: Inventory and scan the publication surface
+        run: uv run --no-project --python 3.12 python scripts/tools/public_inventory.py
+
+      # R10d (F11/F12) — the approved publication freshness policy is enforced
+      # here through a candidate-bearing evidence bundle. The bundle is produced
+      # OUTSIDE this commit by `scripts/tools/publication_evidence.py package`
+      # (a real data install; this checkout has no `data/`, which is R2-synced and
+      # gitignored) and records: the exact commit SHA it binds to, one explicit
+      # candidate generation, every source's recorded age/state, and the policy
+      # verdict. `verify` re-derives that verdict from the bundle's own rows, so a
+      # tampered PASS cannot be smuggled in, and requires the candidate to match
+      # the release manifest inside the artifact being uploaded (`./app/dist/data`,
+      # i.e. the exact directory `actions/upload-pages-artifact` publishes).
+      #
+      # Missing or mis-bound evidence FAILS CLOSED: there is no `if:`, no
+      # `continue-on-error` and no fallback to "whatever release is recorded".
+      # See docs/plans/2026-12-04-r10d-publication-wiring-report.md for the
+      # evidence channel and the remaining owner action.
+      - name: Verify publication freshness evidence
+        run: |
+          set -euo pipefail
+          uv run --no-project --python 3.12 python scripts/tools/publication_evidence.py verify \
+            --bundle publication-evidence/candidate.json \
+            --sha "${GITHUB_SHA}" \
+            --artifact ./app/dist/data
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
@@ -118,9 +229,14 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-24.04
+    # Both gates are explicit: required validation and the Pages artifact build.
     # `build` now runs the Pages-prefixed suite and the catalog drift check, so
     # deployment cannot proceed without that base-path coverage passing.
-    needs: build
+    needs: [validate, build]
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
@@ -193,3 +309,54 @@ jobs:
           echo "Checking asset $asset"
           curl -fsSL "${origin}${asset}" > /dev/null
           echo "✅ Deployed Pages smoke checks passed"
+
+      # R03 (F03) — the deployed smoke procedure.
+      #
+      # The curl checks above prove that the *pages* are served. They cannot
+      # prove that `.json.gz` payloads arrive as the manifest's bytes (a host
+      # that labels them `Content-Encoding: gzip` makes the browser inflate them,
+      # so the pinned size/sha256 can never match) or that the explorer hydrates
+      # real observed rows. `tests/e2e/deployed-smoke.spec.ts` checks exactly
+      # that against the URL Pages just published: bounded retries for CDN
+      # catch-up, failures tagged [NETWORK]/[HTML]/[TRANSPORT]/[SIZE]/[DIGEST]/
+      # [HYDRATION] so a deployment problem is not mistaken for a data problem.
+      #
+      # It runs as a step of this job rather than a separate job so the
+      # publication dependency graph stays exactly policy -> validate -> build ->
+      # deploy (R02). A failure here fails the run after publication; it cannot
+      # roll a deploy back. Running the same spec by hand against production is
+      # an approved action (spec §6); the local form in the spec docblock runs it
+      # against `bun run build:pages` + `bun run serve:pages` instead.
+      - name: Checkout (deployed smoke spec)
+        uses: actions/checkout@v4
+        with:
+          # The smoke only reads the spec; it never pushes.
+          persist-credentials: false
+
+      - name: Setup Bun for the deployed smoke
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.23"
+
+      - name: Install dependencies for the deployed smoke
+        working-directory: ./app
+        run: bun install --frozen-lockfile
+
+      - name: Install Playwright browsers for the deployed smoke
+        working-directory: ./app
+        run: bunx playwright install chromium --with-deps
+
+      - name: Check deployed pack bytes and hydrated rows
+        working-directory: ./app
+        env:
+          DEPLOYED_ORIGIN: ${{ steps.deployment.outputs.page_url }}
+          PLAYWRIGHT_HTML_OPEN: never
+        run: bunx playwright test tests/e2e/deployed-smoke.spec.ts
+
+      - name: Upload deployed smoke report
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-deployed-smoke
+          path: app/playwright-report/
+          retention-days: 7

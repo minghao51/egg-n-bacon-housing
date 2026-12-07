@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
+import { waitForIslandsHydrated } from "./utils/hydration";
 import { expectPageToLoadWithoutErrors } from "./utils/pageHealth";
 
 /**
@@ -168,6 +169,9 @@ test.describe("Dashboard overview - published 2025 medians", () => {
     page,
   }) => {
     await page.goto("/dashboard");
+    // The period buttons only change the note once the island has hydrated; dev
+    // serves an unbundled module graph, so a click before then is a no-op.
+    await waitForIslandsHydrated(page);
 
     const scope = page.locator("[data-overview-scope]");
     await expect(scope).toBeVisible();

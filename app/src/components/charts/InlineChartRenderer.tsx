@@ -1,10 +1,11 @@
 import React, { useEffect, useRef } from "react";
 import {
   CHART_UNIT_LABELS,
+  describeChartSelectionGaps,
   dropEmptyDatasets,
   parseChartConfigFromElement,
   splitDatasetsByUnit,
-  tableToChartData,
+  tableToChartSelection,
   parseTableFromElement,
 } from "@/utils/data-parser";
 import TimeSeriesChart from "./TimeSeriesChart";
@@ -66,16 +67,27 @@ export default function InlineChartRenderer() {
       const tableData = parseTableFromElement(tableElement);
       if (!tableData) return;
 
-      const chartData = tableToChartData(tableData, chartConfig.columns);
-      if (!chartData) {
-        // Requested columns are missing or hold no numeric values: say so
-        // instead of leaving the marker silently unrendered.
+      const resolved = tableToChartSelection(tableData, chartConfig.columns);
+      const gaps = describeChartSelectionGaps(resolved);
+
+      // An explicitly requested chart is withheld as soon as one requested
+      // column is missing, ambiguous or holds no numeric value (F09): drawing
+      // the remaining columns would still show the marker's title and claim a
+      // comparison the chart is not making. The table stays the source of
+      // record.
+      if (
+        resolved.data === null ||
+        (chartConfig.columns !== undefined && !resolved.complete)
+      ) {
         const noteContainer = document.createElement("div");
         noteContainer.className =
-          "chart-container my-8 rounded-lg border border-border bg-card p-4";
+          "my-8 rounded-lg border border-border bg-card p-4";
+        noteContainer.dataset.chartWithheld = "true";
         noteContainer.appendChild(
           createChartNote(
-            "No chart is drawn for this table: the selected columns are missing or contain only ranges and text. The table above remains the source of record.",
+            gaps.length > 0
+              ? `No chart is drawn for this table: ${gaps.join("; ")}. The table above remains the source of record.`
+              : "No chart is drawn for this table: the selected columns are missing or contain only ranges and text. The table above remains the source of record.",
           ),
         );
         anchor.insertAdjacentElement("afterend", noteContainer);
@@ -83,6 +95,8 @@ export default function InlineChartRenderer() {
         processedTables.current.add(tableElement);
         return;
       }
+
+      const chartData = resolved.data;
 
       const renderTimeSeries = chartConfig.types.includes("time-series");
       const renderComparison = chartConfig.types.includes("comparison");

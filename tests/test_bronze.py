@@ -13,10 +13,17 @@ import pytest
 from egg_n_bacon_housing.config import Settings
 from egg_n_bacon_housing.utils.bronze import (
     EXPECTED_EXTERNAL_FILES,
+    EXTERNAL_FILE_CONSUMERS,
+    FUTURE_FETCH_SKEW_DAYS,
+    FUTURE_FETCHED_AT,
     MANIFEST_FILENAME,
+    NO_MANIFEST_ENTRY,
     STALE_WARN_DAYS,
+    UNREADABLE_FETCHED_AT,
+    bronze_staleness,
     clear_bronze,
     manifest_age_days,
+    manifest_fetch_age,
     record_bronze_fetch,
     refresh_all,
     refresh_bronze,
@@ -674,3 +681,202 @@ class TestExternalFileRegistry:
         # Side 2: adding to EXPECTED_EXTERNAL_FILES only leaves it absent from
         # the referenced set, which the equality assertion above also catches.
         assert "NewAmenitySource.geojson" not in self._referenced_external_files()
+
+
+class TestFutureFetchTimestamp:
+    """R10a / F12: a future ``fetched_at`` must never read as fresh.
+
+    Before the fix a future timestamp produced a negative age, which compares
+    "fresh" against every threshold and silently suppressed both the cache-hit
+    warning and ``--stale-only`` selection. Observations are made through the
+    injected clock so every case is deterministic.
+    """
+
+    _NOW = datetime(2026, 12, 4, 9, 0, tzinfo=UTC)
+    _NAME = "raw_hdb_resale"
+
+    def _manifest(self, fetched_at: datetime) -> dict:
+        return {
+            self._NAME: {"fetched_at": fetched_at.isoformat(), "source": "datagov_api", "rows": 9}
+        }
+
+    def test_age_is_measured_against_the_injected_clock(self, tmp_path):
+        _write_manifest(tmp_path, self._manifest(self._NOW - timedelta(days=2)))
+
+        age = manifest_age_days(tmp_path, self._NAME, now=self._NOW)
+
+        assert age == pytest.approx(2.0)
+
+    def test_implausible_future_timestamp_yields_unknown_not_negative(self, tmp_path):
+        ahead = self._NOW + timedelta(days=3)
+        _write_manifest(tmp_path, self._manifest(ahead))
+
+        age = manifest_fetch_age(tmp_path, self._NAME, now=self._NOW)
+
+        assert age.age_days is None
+        assert age.problem == FUTURE_FETCHED_AT
+        assert age.ahead_days == pytest.approx(3.0)
+        assert manifest_age_days(tmp_path, self._NAME, now=self._NOW) is None
+
+    def test_tolerated_clock_skew_is_zero_not_negative(self, tmp_path):
+        """A timestamp inside the documented tolerance keeps a usable age."""
+        _write_manifest(tmp_path, self._manifest(self._NOW + timedelta(hours=6)))
+
+        age = manifest_fetch_age(tmp_path, self._NAME, now=self._NOW)
+
+        assert age.problem is None
+        assert age.age_days == 0.0
+        assert age.known is True
+
+    def test_skew_boundary_is_the_documented_constant(self, tmp_path):
+        inside = self._NOW + timedelta(days=FUTURE_FETCH_SKEW_DAYS - 0.01)
+        outside = self._NOW + timedelta(days=FUTURE_FETCH_SKEW_DAYS + 0.01)
+        _write_manifest(tmp_path, self._manifest(inside))
+        assert manifest_age_days(tmp_path, self._NAME, now=self._NOW) == 0.0
+
+        _write_manifest(tmp_path, self._manifest(outside))
+        assert manifest_age_days(tmp_path, self._NAME, now=self._NOW) is None
+
+    def test_staleness_states_fresh_stale_and_unknown(self, tmp_path):
+        cases = {
+            "fresh": (self._NOW - timedelta(days=2), "fresh", None),
+            "stale": (self._NOW - timedelta(days=40), "stale", None),
+            "future": (self._NOW + timedelta(days=3), "unknown", FUTURE_FETCHED_AT),
+        }
+        for label, (fetched_at, expected_state, expected_problem) in cases.items():
+            _write_manifest(tmp_path, self._manifest(fetched_at))
+            staleness = bronze_staleness(
+                tmp_path, self._NAME, STALE_WARN_DAYS[self._NAME], now=self._NOW
+            )
+            assert staleness.state == expected_state, label
+            assert staleness.problem == expected_problem, label
+            assert staleness.needs_refresh is (expected_state != "fresh"), label
+
+    def test_unreadable_timestamp_is_unknown_and_needs_refresh(self, tmp_path):
+        _write_manifest(tmp_path, {self._NAME: {"fetched_at": "not-a-date"}})
+
+        staleness = bronze_staleness(tmp_path, self._NAME, 35, now=self._NOW)
+
+        assert staleness.state == "unknown"
+        assert staleness.problem == UNREADABLE_FETCHED_AT
+        assert staleness.needs_refresh is True
+
+    def test_missing_entry_needs_refresh_only_when_parquet_exists(self, tmp_path):
+        without_parquet = bronze_staleness(tmp_path, self._NAME, 35, now=self._NOW)
+        assert without_parquet.state == "unknown"
+        assert without_parquet.problem == NO_MANIFEST_ENTRY
+        assert without_parquet.needs_refresh is False  # empty install, not staleness
+
+        (tmp_path / f"{self._NAME}.parquet").touch()
+        with_parquet = bronze_staleness(tmp_path, self._NAME, 35, now=self._NOW)
+        assert with_parquet.needs_refresh is True
+
+    def test_warning_names_the_future_timestamp_and_unknown_age(self, tmp_path, caplog):
+        _write_manifest(tmp_path, self._manifest(self._NOW + timedelta(days=3)))
+
+        with caplog.at_level(logging.WARNING, logger="egg_n_bacon_housing.utils.bronze"):
+            warn_if_stale(tmp_path, self._NAME, STALE_WARN_DAYS[self._NAME], now=self._NOW)
+
+        warnings = [r.getMessage() for r in caplog.records if "in the future" in r.getMessage()]
+        assert len(warnings) == 1
+        assert "3.0 day(s) in the future" in warnings[0]
+        assert "unknown rather than fresh" in warnings[0]
+        assert "main.py --refresh raw_hdb_resale" in warnings[0]
+        # The defect signature (a negative age) must not reappear anywhere.
+        assert not any("-3 day" in r.getMessage() for r in caplog.records)
+
+    def test_tolerated_skew_does_not_warn(self, tmp_path, caplog):
+        _write_manifest(tmp_path, self._manifest(self._NOW + timedelta(hours=6)))
+
+        with caplog.at_level(logging.WARNING, logger="egg_n_bacon_housing.utils.bronze"):
+            warn_if_stale(tmp_path, self._NAME, STALE_WARN_DAYS[self._NAME], now=self._NOW)
+
+        assert caplog.records == []
+
+    def test_no_network_or_refetch_is_attempted(self, tmp_path, monkeypatch):
+        """The future case is observational: nothing is deleted, nothing fetched."""
+        _write_manifest(tmp_path, self._manifest(self._NOW + timedelta(days=3)))
+        (tmp_path / f"{self._NAME}.parquet").touch()
+        before = {p.name: p.stat().st_mtime_ns for p in tmp_path.iterdir()}
+
+        warn_if_stale(tmp_path, self._NAME, STALE_WARN_DAYS[self._NAME], now=self._NOW)
+        bronze_staleness(tmp_path, self._NAME, 35, now=self._NOW)
+
+        assert {p.name: p.stat().st_mtime_ns for p in tmp_path.iterdir()} == before
+
+
+class TestExternalFileConsumers:
+    """R10b / F21: seed only the reference files the executed graph can read."""
+
+    def test_every_expected_file_declares_at_least_one_consumer(self):
+        assert set(EXTERNAL_FILE_CONSUMERS) == set(EXPECTED_EXTERNAL_FILES)
+        assert all(consumers for consumers in EXTERNAL_FILE_CONSUMERS.values())
+
+    def test_declared_consumers_exist_in_the_ingestion_modules(self):
+        import egg_n_bacon_housing.components.ingestion.geojson as geojson
+        import egg_n_bacon_housing.components.ingestion.macro as macro
+
+        declared = {name for names in EXTERNAL_FILE_CONSUMERS.values() for name in names}
+        available = set(geojson.__all__) | set(macro.__all__)
+        assert declared <= available
+
+    def test_none_seeds_every_expected_file(self, tmp_path):
+        """Stage runs keep the previous behaviour: report everything missing."""
+        missing = seed_bronze_external(tmp_path / "bronze", tmp_path / "data")
+
+        assert set(missing) == set(EXPECTED_EXTERNAL_FILES)
+
+    def test_narrow_node_set_reports_only_its_own_files(self, tmp_path):
+        """A run that cannot read the amenity GeoJSONs must not report them missing."""
+        missing = seed_bronze_external(
+            tmp_path / "bronze", tmp_path / "data", required_nodes={"raw_macro_data"}
+        )
+
+        assert missing == ["sora_rates.parquet"]
+
+    def test_narrow_run_does_not_copy_unrelated_sources(self, tmp_path):
+        """Seeding stays proportional to the graph: unrelated files are untouched."""
+        manual = tmp_path / "data" / "manual" / "csv" / "datagov"
+        manual.mkdir(parents=True)
+        (manual / "BusStops.geojson").write_text('{"type": "FeatureCollection"}')
+        (manual / "HawkerCentresGEOJSON.geojson").write_text('{"type": "FeatureCollection"}')
+
+        missing = seed_bronze_external(
+            tmp_path / "bronze", tmp_path / "data", required_nodes={"raw_bus_stops"}
+        )
+
+        external = tmp_path / "bronze" / "external"
+        assert (external / "BusStops.geojson").is_file()
+        assert not (external / "HawkerCentresGEOJSON.geojson").exists()
+        assert missing == []
+
+    def test_geojson_and_macro_consumers_select_their_own_file(self, tmp_path):
+        geojson_missing = seed_bronze_external(
+            tmp_path / "bronze", tmp_path / "data", required_nodes={"raw_chas_clinics"}
+        )
+        assert geojson_missing == ["CHASClinics.geojson"]
+
+        macro_missing = seed_bronze_external(
+            tmp_path / "bronze2", tmp_path / "data", required_nodes={"raw_macro_data"}
+        )
+        assert macro_missing == ["sora_rates.parquet"]
+
+    def test_no_consumers_selects_nothing(self, tmp_path):
+        """Empty upstream (or only unrelated nodes) seeds and reports nothing."""
+        for required in (set(), frozenset(), {"cleaned_hdb_transactions"}):
+            missing = seed_bronze_external(
+                tmp_path / "bronze", tmp_path / "data", required_nodes=required
+            )
+            assert missing == []
+            assert list((tmp_path / "bronze" / "external").iterdir()) == []
+
+    def test_existing_files_are_never_overwritten_for_narrow_runs(self, tmp_path):
+        external = tmp_path / "bronze" / "external"
+        external.mkdir(parents=True)
+        (external / "sora_rates.parquet").write_bytes(b"existing")
+
+        seed_bronze_external(
+            tmp_path / "bronze", tmp_path / "data", required_nodes={"raw_macro_data"}
+        )
+
+        assert (external / "sora_rates.parquet").read_bytes() == b"existing"

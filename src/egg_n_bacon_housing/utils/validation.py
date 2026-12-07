@@ -51,7 +51,9 @@ def validate_schema(
     }
     existing_required = [col for col in required_fields if col in df.columns]
     if existing_required:
-        missing_mask = df[existing_required].isna().any(axis=1)
+        # A numpy mask keeps the boolean reduction typed as an array: pandas types a
+        # row-wise `any(axis=1)` as `bool`, which would make `.any`/`.sum` untyped here.
+        missing_mask = df[existing_required].isna().to_numpy().any(axis=1)
         if missing_mask.any():
             missing_flags = df.loc[missing_mask, existing_required].isna()
             for idx, flags in missing_flags.iterrows():
@@ -87,7 +89,7 @@ def validate_schema(
     # is skipped entirely for frames with no nulls, so boxing never runs on
     # data that needs no scrubbing.
     notna_mask = df_validate.notna()
-    if not bool(notna_mask.all().all()):
+    if not bool(notna_mask.to_numpy().all()):
         df_validate = df_validate.astype(object).where(notna_mask, None)
 
     adapter = TypeAdapter(list[model_cls])  # type: ignore[valid-type]

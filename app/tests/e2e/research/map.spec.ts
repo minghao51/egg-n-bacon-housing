@@ -68,8 +68,10 @@ test.describe("Research map", () => {
       page.getByText(/Output gate — not validated for current use/),
     ).toBeVisible();
 
-    // Exactly the nine retained layer IDs are offered as checkboxes.
-    await expect(page.locator('input[type="checkbox"]')).toHaveCount(9);
+    // Exactly the nine retained layer IDs are offered as checkboxes. Scoped by
+    // the archive-layer id prefix: `page.locator` pierces the Astro dev toolbar's
+    // open shadow root, which adds two unchecked boxes under `astro dev` only.
+    await expect(page.locator('input[id^="archive-layer-"]')).toHaveCount(9);
 
     // The observed legend names quantity, unit, period and status.
     const legend = page.locator("div.absolute");
@@ -355,15 +357,167 @@ test.describe("Research map — keyboard and handoff (WS-B2)", () => {
     );
     await expect(
       page.getByText(
-        /The map's YoY Growth has no observed-comparison equivalent/,
+        /The map's YoY Growth is not published for a joint property-and-period scope/,
       ),
     ).toBeVisible();
+    await expect(
+      page.locator("#handoff-metric-note"),
+    ).toContainText("has no observed-comparison equivalent");
 
     // It never claims to carry the unsupported metric through.
     await expect(link).not.toHaveAttribute("href", /yoy_change_pct/);
     // The scope it can preserve is still preserved.
     await expect(link).toHaveAttribute("href", /property=condo/);
     await expect(link).toHaveAttribute("href", /period=pre_covid/);
+  });
+});
+
+test.describe("Research map — scope-safe metrics (R01)", () => {
+  test.use({ viewport: { width: 1440, height: 1000 } });
+
+  function currentMetricValue(page: import("@playwright/test").Page) {
+    return areaInspector(page)
+      .locator("dl > div", { hasText: "Current Metric" })
+      .locator("dd");
+  }
+
+  test("a direct link to an unsupported metric withholds fill, rank and derived values", async ({
+    page,
+  }) => {
+    await openMap(
+      page,
+      "?area=TAMPINES&metric=yoy_change_pct&timeBasis=whole&propertyType=all",
+    );
+
+    // The requested metric survives in the URL: the guard explains it rather
+    // than silently relabelling the selection.
+    const metric = page.getByLabel("Metric", { exact: true });
+    await expect(metric).toHaveValue("yoy_change_pct");
+    expect(new URL(page.url()).searchParams.get("metric")).toBe(
+      "yoy_change_pct",
+    );
+
+    // A named reason is visible and linked to the control.
+    await expect(metric).toHaveAccessibleDescription(/whole-population margin/);
+    await expect(page.locator("#map-metric-support-note")).toContainText(
+      "Year-over-year growth is published only as a whole-population margin",
+    );
+
+    // Neutral legend: no observation status, unit or colour ramp.
+    const legend = page.locator("div.absolute");
+    await expect(legend.getByText("Year-on-year change")).toBeVisible();
+    await expect(
+      legend.getByText("Unit: Not published for this scope"),
+    ).toBeVisible();
+    await expect(
+      legend.getByText("No area is shaded or ranked for this selection."),
+    ).toBeVisible();
+    await expect(legend.getByText("High", { exact: true })).toHaveCount(0);
+    await expect(legend.getByText(/Evidence: Observed transactions/)).toHaveCount(
+      0,
+    );
+
+    // No rank, no derived inspector values, and no directional momentum.
+    const inspector = areaInspector(page);
+    await expect(
+      inspector.getByText("Not published", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(inspector.getByText("Not ranked", { exact: true })).toBeVisible();
+    await expect(inspector.getByText("Withheld", { exact: true })).toHaveCount(
+      3,
+    );
+
+    // A supported metric is offered deliberately and applied on request.
+    await page
+      .getByRole("button", { name: "Show Median Price", exact: true })
+      .click();
+    await expect(metric).toHaveValue("median_price");
+    await expect(page.locator("#map-metric-support-note")).toHaveCount(0);
+    await expect(legend.getByText("Unit: SGD")).toBeVisible();
+    await expect(
+      legend.getByText(/Evidence: Observed transactions/),
+    ).toBeVisible();
+    expect(new URL(page.url()).searchParams.get("metric")).toBe(
+      "median_price",
+    );
+  });
+
+  test("every preset selects a supported metric for the selected scope", async ({
+    page,
+  }) => {
+    await openMap(page, "?area=TAMPINES");
+    const metric = page.getByLabel("Metric", { exact: true });
+    const presets = [
+      "Show expensive areas",
+      "Show highest PSF",
+      "Show busiest areas by sales",
+      "Inspect archived forecast / policy / lease",
+    ];
+
+    for (const label of presets) {
+      await page.getByRole("button", { name: label, exact: true }).click();
+      expect(["median_price", "median_psf", "volume"]).toContain(
+        await metric.inputValue(),
+      );
+      await expect(page.locator("#map-metric-support-note")).toHaveCount(0);
+      await expect(
+        page
+          .locator("div.absolute")
+          .getByText(/Unit: Not published for this scope/),
+      ).toHaveCount(0);
+    }
+
+    // The archive preset still enables exactly its three inspection layers.
+    await expect(page.locator('input[type="checkbox"]:checked')).toHaveCount(3);
+  });
+
+  test("supported medians and counts change with filters while derived values stay withheld", async ({
+    page,
+  }) => {
+    await openMap(
+      page,
+      "?area=TAMPINES&metric=median_price&timeBasis=whole&propertyType=all",
+    );
+    const inspector = areaInspector(page);
+    const current = currentMetricValue(page);
+    const volume = inspector
+      .locator("dl > div", { hasText: "Volume" })
+      .locator("dd");
+
+    const wholeMedian = await current.textContent();
+    const wholeVolume = await volume.textContent();
+
+    await page.getByRole("button", { name: "CONDO", exact: true }).click();
+    await page.getByRole("button", { name: "Recent", exact: true }).click();
+    await expect(page).toHaveURL(/propertyType=condo/);
+    await expect(page).toHaveURL(/timeBasis=recent/);
+
+    await expect.poll(() => current.textContent()).not.toBe(wholeMedian);
+    expect(await volume.textContent()).not.toBe(wholeVolume);
+
+    // Growth, momentum and affordability remain withheld even though the
+    // selected metric is supported: they are never joint-scope values.
+    await expect(inspector.getByText("Withheld", { exact: true })).toHaveCount(
+      3,
+    );
+  });
+
+  test("a polygon tooltip never prints an unscoped derived value", async ({
+    page,
+  }) => {
+    await openMap(page, "?area=TAMPINES&metric=median_price");
+    await page.locator(".leaflet-overlay-pane path").first().hover();
+
+    const tooltip = page.locator(".leaflet-tooltip").first();
+    await expect(tooltip).toBeVisible();
+    await expect(
+      tooltip.getByText(
+        "Growth, yield, momentum and affordability are withheld",
+      ),
+    ).toBeVisible();
+    await expect(tooltip.getByText(/Rental Yield:/)).toHaveCount(0);
+    await expect(tooltip.getByText(/Momentum:/)).toHaveCount(0);
+    await expect(tooltip.getByText(/Affordability:/)).toHaveCount(0);
   });
 });
 
@@ -376,6 +530,7 @@ test.describe("Research map on a narrow viewport", () => {
       () => document.documentElement.scrollWidth > window.innerWidth + 1,
     );
     expect(overflow).toBe(false);
-    await expect(page.locator('input[type="checkbox"]')).toHaveCount(9);
+    // Scoped by id for the same reason as the wide-viewport case.
+    await expect(page.locator('input[id^="archive-layer-"]')).toHaveCount(9);
   });
 });

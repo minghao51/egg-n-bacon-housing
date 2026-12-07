@@ -29,6 +29,8 @@ import os
 import shutil
 import threading
 import uuid
+from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -59,6 +61,26 @@ EXPECTED_EXTERNAL_FILES: tuple[str, ...] = (
     # Macro (components/ingestion/macro.py)
     "sora_rates.parquet",
 )
+
+# Declared DAG consumers of each expected external file. Only these nodes read
+# ``bronze/external/`` (grep-verified across ``components/``): geojson.py's
+# amenity nodes and macro.py's ``raw_macro_data``. ``run_pipeline`` intersects
+# this map with the executed graph's upstream so a narrow ``--final-var`` run
+# seeds (and reports missing) only what it can actually read (F21); a normal
+# stage run reaches every node below and therefore keeps seeding everything.
+EXTERNAL_FILE_CONSUMERS: dict[str, tuple[str, ...]] = {
+    "MRTStations.geojson": ("raw_mrt_stations",),
+    "HawkerCentresGEOJSON.geojson": ("raw_hawker_centres",),
+    "SupermarketsGEOJSON.geojson": ("raw_supermarkets",),
+    "NParksParksandNatureReserves.geojson": ("raw_parks",),
+    "ChildCareServices.geojson": ("raw_childcare",),
+    "PreSchoolsLocation.geojson": ("raw_kindergartens",),
+    "BusStops.geojson": ("raw_bus_stops",),
+    "CHASClinics.geojson": ("raw_chas_clinics",),
+    "SportSGFacilities.geojson": ("raw_sports_facilities",),
+    "CommunityClubs.geojson": ("raw_community_clubs",),
+    "sora_rates.parquet": ("raw_macro_data",),
+}
 
 # Single JSON manifest per bronze directory recording when each dataset was
 # last fetched-and-written, from where, and with how many rows.
@@ -94,6 +116,21 @@ STALE_WARN_DAYS: dict[str, int] = {
     "raw_hdb_rental": 35,
     "raw_rental_index": 100,
 }
+
+# Tolerated clock skew for a manifest ``fetched_at`` ahead of the local clock.
+# Clocks drift by minutes to hours (laptop/source VM), so a small future
+# timestamp must not become permanent "unknown" churn. Anything beyond this
+# tolerance is treated as an unusable timestamp with an unknown age instead of
+# a negative age: a negative age compares as "fresh" against every threshold
+# and silently suppresses both the cache-hit staleness warning and the
+# ``--stale-only`` refresh selection (F12). Unknown is never reported as fresh.
+FUTURE_FETCH_SKEW_DAYS: float = 1.0
+
+# Reasons a manifest entry cannot yield an age. They are stable identifiers so
+# warnings, the refresh script and read-only reports format the same facts.
+NO_MANIFEST_ENTRY = "no-manifest-entry"
+UNREADABLE_FETCHED_AT = "unreadable-fetched-at"
+FUTURE_FETCHED_AT = "future-fetched-at"
 
 _SECONDS_PER_DAY = 86400.0
 
@@ -137,51 +174,208 @@ def record_bronze_fetch(bronze_dir: Path, name: str, source: str, rows: int) -> 
             _unlink_best_effort(tmp_path)
 
 
-def manifest_age_days(bronze_dir: Path, name: str) -> float | None:
+@dataclass(frozen=True)
+class ManifestFetchAge:
+    """One bronze manifest entry's fetch age, or why its age is unusable.
+
+    ``age_days`` is ``None`` whenever the timestamp cannot be trusted as a
+    measurement: no entry (data predates the manifest), an unreadable
+    ``fetched_at``, or a ``fetched_at`` further in the future than
+    :data:`FUTURE_FETCH_SKEW_DAYS`. ``problem`` names which of those applies so
+    callers can phrase the same fact consistently instead of re-deriving it.
+    """
+
+    name: str
+    fetched_at: datetime | None
+    age_days: float | None
+    problem: str | None
+    source: str | None
+    ahead_days: float | None = None
+
+    @property
+    def known(self) -> bool:
+        """Whether the entry yields a usable age measurement."""
+        return self.age_days is not None
+
+
+def manifest_fetch_age(
+    bronze_dir: Path, name: str, *, now: datetime | None = None
+) -> ManifestFetchAge:
+    """Resolve one manifest entry's fetch age and any reason it is unusable.
+
+    The single reader every staleness consumer shares (``warn_if_stale``,
+    ``bronze_staleness``, ``scripts/40_refresh_rolling.py`` and the read-only
+    quality report), so the arithmetic and the unknown-age rule cannot drift.
+
+    Args:
+        bronze_dir: Bronze directory holding ``<name>.parquet`` and the manifest.
+        name: Bronze parquet stem (or ``external/<file>`` manifest key).
+        now: Clock override for deterministic tests; defaults to the current
+            UTC time. Production callers never pass it.
+
+    Returns:
+        The entry's age when measurable; otherwise ``age_days=None`` plus the
+        ``problem`` that makes it unknown.
+    """
+    entry = _load_manifest(bronze_dir).get(name)
+    if entry is None:
+        return ManifestFetchAge(
+            name=name, fetched_at=None, age_days=None, problem=NO_MANIFEST_ENTRY, source=None
+        )
+    source = entry.get("source")
+    fetched_at = _parse_fetched_at(str(entry.get("fetched_at", "")))
+    if fetched_at is None:
+        return ManifestFetchAge(
+            name=name,
+            fetched_at=None,
+            age_days=None,
+            problem=UNREADABLE_FETCHED_AT,
+            source=str(source) if source is not None else None,
+        )
+    reference = now or datetime.now(UTC)
+    age_days = (reference - fetched_at).total_seconds() / _SECONDS_PER_DAY
+    if age_days < -FUTURE_FETCH_SKEW_DAYS:
+        return ManifestFetchAge(
+            name=name,
+            fetched_at=fetched_at,
+            age_days=None,
+            problem=FUTURE_FETCHED_AT,
+            source=str(source) if source is not None else None,
+            ahead_days=-age_days,
+        )
+    return ManifestFetchAge(
+        name=name,
+        fetched_at=fetched_at,
+        age_days=max(age_days, 0.0),
+        problem=None,
+        source=str(source) if source is not None else None,
+    )
+
+
+def manifest_age_days(bronze_dir: Path, name: str, *, now: datetime | None = None) -> float | None:
     """Age in days of a bronze dataset's last fetch, or ``None`` when unknown.
 
     Reads ``bronze_manifest.json`` in ``bronze_dir`` and returns how long ago
     ``name``'s ``fetched_at`` timestamp is, in (fractional) days. Returns
     ``None`` when the age is unknown: the dataset has no manifest entry (its
-    data predates the manifest) or its ``fetched_at`` is unreadable.
+    data predates the manifest), its ``fetched_at`` is unreadable, or the
+    timestamp is more than :data:`FUTURE_FETCH_SKEW_DAYS` ahead of the clock.
+    A tolerated (small) future timestamp yields ``0.0`` — never a negative age.
 
     Shared staleness arithmetic for ``warn_if_stale`` (the pipeline's
-    cache-hit warnings) and ``scripts/40_refresh_rolling.py``'s
-    ``--stale-only`` selection, so the two can never drift apart.
+    cache-hit warnings), ``bronze_staleness`` and
+    ``scripts/40_refresh_rolling.py``'s ``--stale-only`` selection, so they can
+    never drift apart.
 
     Args:
         bronze_dir: Bronze directory holding ``<name>.parquet`` and the manifest.
         name: Bronze parquet stem.
+        now: Clock override for deterministic tests; defaults to current UTC.
 
     Returns:
-        Age in days, or ``None`` when the manifest carries no readable timestamp.
+        Age in days, or ``None`` when the manifest carries no usable timestamp.
     """
-    entry = _load_manifest(bronze_dir).get(name)
-    if entry is None:
-        return None
-    fetched_at = _parse_fetched_at(str(entry.get("fetched_at", "")))
-    if fetched_at is None:
-        return None
-    return (datetime.now(UTC) - fetched_at).total_seconds() / _SECONDS_PER_DAY
+    return manifest_fetch_age(bronze_dir, name, now=now).age_days
 
 
-def warn_if_stale(bronze_dir: Path, name: str, max_age_days: int) -> None:
-    """Warn (observability only) when a bronze dataset was fetched too long ago.
+@dataclass(frozen=True)
+class BronzeStaleness:
+    """Classification of one rolling-window source against its threshold.
 
-    Reads ``bronze_manifest.json`` in ``bronze_dir``: if ``fetched_at`` (via
-    the shared ``manifest_age_days`` helper) is older than ``max_age_days``,
-    or the entry is missing while the parquet exists (data predates the
-    manifest), logs a single warning with the name, age, source, and the
-    refresh command. Never invalidates anything.
+    ``state`` is ``fresh``, ``stale`` or ``unknown``; ``unknown`` carries the
+    ``problem`` from :func:`manifest_fetch_age` and is deliberately distinct
+    from ``fresh`` so no consumer can mistake an unmeasured age for a healthy
+    one.
+    """
+
+    name: str
+    threshold_days: int
+    state: str
+    age_days: float | None
+    problem: str | None
+    fetched_at: datetime | None
+    source: str | None
+    parquet_present: bool
+    ahead_days: float | None = None
+
+    @property
+    def needs_refresh(self) -> bool:
+        """Whether a refresh should re-fetch (and re-record) this source.
+
+        Unknown ages need one refresh so the manifest records a usable
+        timestamp: a missing entry with an existing parquet (data predates the
+        manifest), an unreadable ``fetched_at``, or an implausibly future one.
+        A source that was never fetched at all (no entry, no parquet) is an
+        empty install, not a stale dataset, and is not selected.
+        """
+        if self.state == "fresh":
+            return False
+        if self.state == "stale":
+            return True
+        return self.parquet_present or self.problem != NO_MANIFEST_ENTRY
+
+
+def bronze_staleness(
+    bronze_dir: Path, name: str, max_age_days: int, *, now: datetime | None = None
+) -> BronzeStaleness:
+    """Classify one dataset against its staleness threshold (single source of truth).
+
+    Shared by ``warn_if_stale`` (cache-hit warnings) and
+    ``scripts/40_refresh_rolling.py``'s ``--stale-only`` selection so a
+    warning and a refresh decision can never disagree — including the
+    unknown-age and future-timestamp cases.
 
     Args:
         bronze_dir: Bronze directory holding ``<name>.parquet`` and the manifest.
         name: Bronze parquet stem.
         max_age_days: Staleness threshold in days.
+        now: Clock override for deterministic tests; defaults to current UTC.
+
+    Returns:
+        The threshold classification plus the underlying manifest facts.
     """
-    entry = _load_manifest(bronze_dir).get(name)
-    if entry is None:
-        if (bronze_dir / f"{name}.parquet").exists():
+    age = manifest_fetch_age(bronze_dir, name, now=now)
+    parquet_present = (bronze_dir / f"{name}.parquet").exists()
+    if age.age_days is None:
+        state = "unknown"
+    elif age.age_days > max_age_days:
+        state = "stale"
+    else:
+        state = "fresh"
+    return BronzeStaleness(
+        name=name,
+        threshold_days=max_age_days,
+        state=state,
+        age_days=age.age_days,
+        problem=age.problem,
+        fetched_at=age.fetched_at,
+        source=age.source,
+        parquet_present=parquet_present,
+        ahead_days=age.ahead_days,
+    )
+
+
+def warn_if_stale(
+    bronze_dir: Path, name: str, max_age_days: int, *, now: datetime | None = None
+) -> None:
+    """Warn (observability only) when a bronze dataset's age is stale or unknown.
+
+    Uses the shared ``bronze_staleness`` classification, so this warning and
+    ``--stale-only`` selection always agree. Warns when ``fetched_at`` is older
+    than ``max_age_days``, when the entry is missing while the parquet exists
+    (data predates the manifest), when ``fetched_at`` is unreadable, and when
+    it is implausibly in the future (age unknown, never reported as fresh).
+    Never invalidates anything.
+
+    Args:
+        bronze_dir: Bronze directory holding ``<name>.parquet`` and the manifest.
+        name: Bronze parquet stem.
+        max_age_days: Staleness threshold in days.
+        now: Clock override for deterministic tests; defaults to current UTC.
+    """
+    staleness = bronze_staleness(bronze_dir, name, max_age_days, now=now)
+    if staleness.problem == NO_MANIFEST_ENTRY:
+        if staleness.parquet_present:
             logger.warning(
                 "Bronze dataset '%s' exists but has no manifest entry (fetched before "
                 "%s tracked fetch metadata) — refresh once to record it: main.py --refresh %s",
@@ -191,8 +385,7 @@ def warn_if_stale(bronze_dir: Path, name: str, max_age_days: int) -> None:
             )
         return
 
-    age_days = manifest_age_days(bronze_dir, name)
-    if age_days is None:
+    if staleness.problem == UNREADABLE_FETCHED_AT:
         logger.warning(
             "Bronze dataset '%s' has an unreadable fetched_at in %s — refresh to "
             "re-record: main.py --refresh %s",
@@ -202,17 +395,35 @@ def warn_if_stale(bronze_dir: Path, name: str, max_age_days: int) -> None:
         )
         return
 
-    if age_days > max_age_days:
+    if staleness.problem == FUTURE_FETCHED_AT:
+        logger.warning(
+            "Bronze dataset '%s' has a fetched_at %.1f day(s) in the future "
+            "(%s, tolerance %.0f day(s)) — treating its age as unknown rather than "
+            "fresh; refresh to re-record: main.py --refresh %s",
+            name,
+            staleness.ahead_days or 0.0,
+            _format_moment(staleness.fetched_at),
+            FUTURE_FETCH_SKEW_DAYS,
+            name,
+        )
+        return
+
+    if staleness.state == "stale":
         logger.warning(
             "Bronze dataset '%s' is stale: last fetched %.0f day(s) ago from '%s' "
             "(threshold %d days) — rolling-window data may be frozen at first run; "
             "refresh with: main.py --refresh %s",
             name,
-            age_days,
-            entry.get("source", "unknown"),
+            staleness.age_days or 0.0,
+            staleness.source or "unknown",
             max_age_days,
             name,
         )
+
+
+def _format_moment(moment: datetime | None) -> str:
+    """ISO-8601 rendering of a parsed manifest timestamp for log messages."""
+    return moment.isoformat(timespec="seconds") if moment is not None else "unparsed"
 
 
 def _bronze_cache_path(bronze_dir: Path, name: str, subdir: str | None = None) -> Path:
@@ -365,22 +576,38 @@ _SEED_SOURCE_DIRS: tuple[str, ...] = (
 )
 
 
-def seed_bronze_external(bronze_dir: Path, data_dir: Path) -> list[str]:
+def seed_bronze_external(
+    bronze_dir: Path,
+    data_dir: Path,
+    *,
+    required_nodes: Iterable[str] | None = None,
+) -> list[str]:
     """Copy known local sources into ``bronze/external/`` (idempotent).
 
     Files already present in ``bronze/external/`` are left untouched. For each
     expected file missing from bronze, the first matching file found in the
     seed source directories is copied in.
 
+    Args:
+        bronze_dir: Bronze directory that receives ``external/``.
+        data_dir: Local data root holding the seed source directories.
+        required_nodes: When given, only seed the files consumed by those DAG
+            node names (see :data:`EXTERNAL_FILE_CONSUMERS`). ``run_pipeline``
+            passes the executed graph's upstream so a narrow ``--final-var``
+            run does not report missing amenity GeoJSONs it never reads
+            (F21). ``None`` keeps the stage-run behavior: seed every expected
+            file and report everything missing.
+
     Returns:
-        Sorted list of expected files that could not be seeded (missing from
+        Sorted list of selected files that could not be seeded (missing from
         bronze AND from every seed source directory).
     """
+    expected = _external_files_for_nodes(required_nodes)
     external_dir = bronze_dir / "external"
     external_dir.mkdir(parents=True, exist_ok=True)
 
     missing: list[str] = []
-    for filename in EXPECTED_EXTERNAL_FILES:
+    for filename in expected:
         target = external_dir / filename
         if target.exists():
             continue
@@ -392,16 +619,40 @@ def seed_bronze_external(bronze_dir: Path, data_dir: Path) -> list[str]:
         logger.info("Seeded bronze/external/%s from %s", filename, source.relative_to(data_dir))
 
     if missing:
+        scope = (
+            ""
+            if required_nodes is None
+            else f" required by this run's graph ({len(expected)} of "
+            f"{len(EXPECTED_EXTERNAL_FILES)} reference file(s) selected)"
+        )
         logger.error(
-            "Missing %d bronze/external input(s) after seeding: %s — "
+            "Missing %d bronze/external input(s)%s after seeding: %s — "
             "affected nodes will degrade to empty data. Remediation: run "
             "`uv run python scripts/00_sync_data.py` to fetch "
             "data/manual/ from R2; for files absent from R2, export them into "
             "data/manual/ and re-run sync (--upload).",
             len(missing),
+            scope,
             ", ".join(missing),
         )
     return missing
+
+
+def _external_files_for_nodes(required_nodes: Iterable[str] | None) -> tuple[str, ...]:
+    """Expected external files whose declared DAG consumers intersect ``required_nodes``.
+
+    ``None`` selects every expected file (stage runs). Node names that are not
+    declared consumers select nothing extra, so an unknown node can never pull
+    an unrelated reference file into a narrow run.
+    """
+    if required_nodes is None:
+        return EXPECTED_EXTERNAL_FILES
+    nodes = set(required_nodes)
+    return tuple(
+        filename
+        for filename in EXPECTED_EXTERNAL_FILES
+        if nodes.intersection(EXTERNAL_FILE_CONSUMERS[filename])
+    )
 
 
 def _find_seed_source(data_dir: Path, filename: str) -> Path | None:

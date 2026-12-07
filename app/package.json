@@ -7,7 +7,7 @@
     "bun": "1.2.23"
   },
   "scripts": {
-    "dev": "ASTRO_DEV_BACKGROUND=0 astro dev",
+    "dev": "PUBLIC_OBSERVED_RELEASE=v2 ASTRO_DEV_BACKGROUND=0 astro dev",
     "sync-catalog": "bun scripts/sync-catalog.mjs",
     "validate-data": "bun scripts/validate-data.mjs",
     "measure:payload": "node scripts/measure-payload.mjs",
@@ -15,12 +15,12 @@
     "build:base": "bun run validate-data && bun run sync-catalog && astro build",
     "build:legacy": "PUBLIC_OBSERVED_RELEASE=legacy bun run build:base",
     "build:pages": "ASTRO_PAGES=true bun run build",
-    "preview": "ASTRO_PREVIEW_BACKGROUND=0 astro preview",
+    "preview": "node scripts/serve-dist.mjs",
     "serve:pages": "node scripts/serve-pages-base.mjs",
     "astro": "astro",
     "test:e2e": "playwright test",
     "test:unit": "bun test tests/unit",
-    "test:e2e:prod": "bun run build && PLAYWRIGHT_SERVER_COMMAND='bun run preview -- --host 127.0.0.1' PLAYWRIGHT_BASE_URL='http://127.0.0.1:4321' playwright test",
+    "test:e2e:prod": "bun run build && PLAYWRIGHT_SERVER_COMMAND='bun run preview' PLAYWRIGHT_BASE_URL='http://127.0.0.1:4321' playwright test",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:debug": "playwright test --debug",

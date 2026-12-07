@@ -22,7 +22,14 @@ Include a header block near the top with:
 - If a plan is replaced, keep the file but mark it `Superseded` and point to the replacement.
 - Many older plans document now-removed analytics scripts and historical output paths; use them as design history only unless a newer active doc explicitly revives that surface.
 
-## Current Reporting Refresh Proposal
+## Application Reliability — 2026-12-04
+
+- **Status:** Draft specification; implementation has not started under this plan.
+- [Specification and work orders](2026-12-04-application-reliability-specification.md) — F01–F21 coverage, R01–R13 sequence, acceptance criteria, dependencies, approvals and verification gates.
+- [Agent pickup handoff](../../prompts/application-reliability-handoff.md) — start with a fresh baseline, then R01 unless a different slice is requested.
+- This programme addresses the December 4 application audit. It does not supersede all December 2 work orders or authorise data refresh, publication or deployment. Revalidate older status claims against current source.
+
+## Historical Reporting Refresh Proposal
 
 **Resume point:** [`prompts/handoffs.md`](../../prompts/handoffs.md) — where the refresh stands and what to do next.
 

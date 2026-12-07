@@ -3,7 +3,6 @@ import path from "node:path";
 
 import { test, expect } from "@playwright/test";
 import { expectPageToLoadWithoutErrors } from "../utils/pageHealth";
-import { servePackBytesFromDisk } from "../utils/servePackBytes";
 
 // The published generation is republished per release (RF09 changed it), so
 // the summary must be matched against the manifest rather than a pinned hex.
@@ -176,10 +175,6 @@ test.describe("Dashboard - Compare Areas", () => {
  * with this tree: `ttm_2026_10` HDB Punggol is S$672,888 on 1,702 sales.
  */
 test.describe("Compare Areas - published periods", () => {
-  test.beforeEach(async ({ page }) => {
-    await servePackBytesFromDisk(page);
-  });
-
   test("ranks a publish scope from the verified pack", async ({ page }) => {
     await page.goto(
       "/dashboard/leaderboard?timeBasis=ttm_2026_10&propertyType=hdb&metric=median_price&area=PUNGGOL",

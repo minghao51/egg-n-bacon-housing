@@ -131,10 +131,14 @@ def validate_pa_monthly_metrics(
     # Small table (~5K rows) — always full validation; persistence is owned by
     # materialize_pa_monthly_metrics.
     validated = validate_and_quarantine(metrics, PaMonthlyMetric, "pa_monthly_metrics")
-    # Keep the computation easy to isolate in unit tests that deliberately
-    # bypass schema validation; production always receives ValidationResult.
+    # Test seam: a monkeypatched validator hands back the frame itself so a value
+    # validation would reject stays observable. Keep this boundary's extracted-field
+    # contract by mapping it under the valid key instead of returning a bare frame.
     if isinstance(validated, pd.DataFrame):
-        return validated
+        return {
+            "pa_monthly_metrics": validated,
+            "pa_monthly_metrics_quarantine": validated.iloc[0:0],
+        }
     logger.info("pa_monthly_metrics: %s PA-month rows", len(validated["valid"]))
     return extracted_validation(validated, "pa_monthly_metrics", "pa_monthly_metrics_quarantine")
 
@@ -187,7 +191,7 @@ def validate_appreciation_hotspots(
                 floored,
                 min_transactions_for_hotspot,
             )
-        df = df[eligible]
+        df = df.loc[eligible]
         if df.empty:
             return empty_extracted(df, "appreciation_hotspots", "appreciation_hotspots_quarantine")
 
@@ -209,14 +213,17 @@ def validate_appreciation_hotspots(
         keep = pct_3m.notna()
         if not keep.any():
             continue
+        # Index a numpy label array, not the Index object: `Index.__getitem__` typed
+        # over a boolean Series resolves to its positional overload here.
+        kept_months = reindexed.index.to_numpy()[keep.to_numpy()]
         parts.append(
             pd.DataFrame(
                 {
                     "planning_area": pa,
-                    "month": [str(p) for p in reindexed.index[keep]],
-                    "median_price": reindexed[keep].to_numpy(),
-                    "appreciation_3m_pct": pct_3m[keep].to_numpy(),
-                    "appreciation_12m_pct": pct_12m[keep].to_numpy(),
+                    "month": [str(p) for p in kept_months],
+                    "median_price": reindexed.loc[keep].to_numpy(),
+                    "appreciation_3m_pct": pct_3m.loc[keep].to_numpy(),
+                    "appreciation_12m_pct": pct_12m.loc[keep].to_numpy(),
                 }
             )
         )

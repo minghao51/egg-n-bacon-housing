@@ -175,6 +175,64 @@ test.describe("Pages base path", () => {
     expect(url.searchParams.get("layers")).toBe("spatial.lisa");
   });
 
+  test("research map withholds unsupported metrics and keeps scoped filters", async ({
+    page,
+  }) => {
+    await page.goto(
+      at(
+        "/research/map/?area=TAMPINES&metric=yoy_change_pct&timeBasis=whole&propertyType=all",
+      ),
+    );
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      /A layer is a claim/,
+    );
+    await expect(page.locator(".leaflet-container")).toBeVisible({
+      timeout: 30_000,
+    });
+
+    const metric = page.getByLabel("Metric", { exact: true });
+    await expect(metric).toHaveValue("yoy_change_pct");
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get("metric"), {
+        timeout: 10_000,
+      })
+      .toBe("yoy_change_pct");
+    await expect(page.locator("#map-metric-support-note")).toContainText(
+      /whole-population margin/,
+    );
+    const legend = page.locator("div.absolute");
+    await expect(
+      legend.getByText("Unit: Not published for this scope"),
+    ).toBeVisible();
+
+    const inspector = page
+      .locator("aside")
+      .filter({ has: page.getByRole("heading", { name: "Area Inspector" }) });
+    await expect(inspector.getByText("Not ranked", { exact: true })).toBeVisible();
+    await expect(inspector.getByText("Withheld", { exact: true })).toHaveCount(
+      3,
+    );
+
+    // A preset deliberately moves to a supported metric, and the filters keep
+    // changing the scoped median under the Pages base path.
+    await page
+      .getByRole("button", { name: "Show expensive areas", exact: true })
+      .click();
+    await expect(metric).toHaveValue("median_price");
+    await expect(page.locator("#map-metric-support-note")).toHaveCount(0);
+
+    const current = inspector
+      .locator("dl > div", { hasText: "Current Metric" })
+      .locator("dd");
+    const wholeMedian = await current.textContent();
+    await page.getByRole("button", { name: "CONDO", exact: true }).click();
+    await page.getByRole("button", { name: "Recent", exact: true }).click();
+    await expect.poll(() => current.textContent()).not.toBe(wholeMedian);
+    await expect(inspector.getByText("Withheld", { exact: true })).toHaveCount(
+      3,
+    );
+  });
+
   test("never emits a root-relative internal link", async ({ page }) => {
     await page.goto(at("/dashboard/"));
     const hrefs = await page
@@ -256,9 +314,16 @@ test.describe("Pages base path on a narrow viewport", () => {
 
     await page.goto(at("/explore/?period=ttm_2026_10"));
 
+    // R06: below `lg` the period list sits inside the settings disclosure, so
+    // the resolved scope is read from the always-visible summary first — then
+    // the disclosure is opened and the checked radio is asserted as before.
+    await expect(
+      page.locator('[data-explorer-scope-summary="true"]'),
+    ).toContainText("12 months to 2026-10", { timeout: 30_000 });
+    await page.locator('[data-explorer-advanced="true"] > summary').click();
     await expect(
       page.getByRole("radio", { name: "12 months to 2026-10" }),
-    ).toBeChecked({ timeout: 30_000 });
+    ).toBeChecked();
     // The pack footer carries the generation the browser verified from the
     // payloads it fetched under the base prefix.
     await expect(
@@ -291,5 +356,178 @@ test.describe("Pages base path on a narrow viewport", () => {
       () => document.documentElement.scrollWidth > window.innerWidth + 1,
     );
     expect(overflow).toBe(false);
+  });
+});
+
+/**
+ * R09/F16 under the deployment prefix: the explorer → fieldnote → explorer round
+ * trip must carry the whole selection through the *prefixed* fieldnote path and
+ * hand it back to the *prefixed* explorer route. A root-relative link here would
+ * pass at `/` and break on GitHub Pages, which is exactly what this file exists
+ * to catch.
+ */
+test.describe("Pages base path - fieldnote round trip (R09)", () => {
+  test.use({ viewport: { width: 1440, height: 1000 } });
+
+  test("the explorer selection survives the round trip under the prefix", async ({
+    page,
+  }) => {
+    await page.goto(
+      at(
+        "/explore?property=hdb&period=year_2025&metric=volume&sort=volume&minSales=all&search=Bedok&view=table",
+      ),
+    );
+
+    const table = page.getByRole("region", { name: "Observed values table" });
+    await expect(table).toBeVisible({ timeout: 30_000 });
+
+    const rowLink = table.getByRole("link").first();
+    const rowHref = await rowLink.getAttribute("href");
+    expect(rowHref).not.toBeNull();
+    // A prefixed, same-origin fieldnote path.
+    expect(rowHref as string).toMatch(
+      new RegExp(`^${BASE}/areas/[a-z-]+\\?`),
+    );
+    const areaUrl = new URL(rowHref as string, page.url());
+    expect(areaUrl.searchParams.get("property")).toBe("hdb");
+    expect(areaUrl.searchParams.get("period")).toBe("year_2025");
+    expect(areaUrl.searchParams.get("metric")).toBe("volume");
+    expect(areaUrl.searchParams.get("sort")).toBe("volume");
+    expect(areaUrl.searchParams.get("minSales")).toBe("all");
+    expect(areaUrl.searchParams.get("search")).toBe("Bedok");
+    expect(areaUrl.searchParams.get("view")).toBe("table");
+
+    await rowLink.click();
+    const back = page.getByRole("link", { name: /back to explore/i });
+    await expect(back).toHaveAttribute("href", /[?&]from=explore/);
+    const backHref = await back.getAttribute("href");
+    expect(backHref as string).toMatch(
+      new RegExp(`^${BASE}/explore\\?`),
+    );
+
+    await back.click();
+    await expect(page).toHaveURL(new RegExp(`${BASE}/explore\\?`));
+    await expect(page.getByRole("tab", { name: "Table" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    const restored = new URL(page.url()).searchParams;
+    expect(restored.get("metric")).toBe("volume");
+    expect(restored.get("minSales")).toBe("all");
+    expect(restored.get("search")).toBe("Bedok");
+    expect(restored.get("view")).toBe("table");
+  });
+});
+
+/**
+ * R11/F19 — the same keyboard journeys under the deployment prefix.
+ *
+ * The root spec (`tests/e2e/a11y-journeys.spec.ts`) proves the journeys at `/`.
+ * GitHub Pages serves the identical build under `/egg-n-bacon-housing/`, where a
+ * root-relative `href`, a mis-based route or an island that only works at the
+ * origin would break the very same keyboard path. Every URL is absolute here on
+ * purpose: Playwright's `baseURL` does not prefix a path that starts with `/`.
+ */
+test.describe("Pages base path - keyboard journeys (R11)", () => {
+  test.use({ viewport: { width: 1440, height: 1000 } });
+
+  test("the explorer view tabs and a row's fieldnote round trip are keyboard-only", async ({
+    page,
+  }) => {
+    await page.goto(at("/explore?property=hdb&period=year_2025"));
+    const listTab = page.getByRole("tab", { name: "List" });
+    await expect(listTab).toBeVisible({ timeout: 45_000 });
+
+    // Arrow keys switch views, focus stays on the selected tab, and the panel
+    // follows the tab under the prefix.
+    await listTab.focus();
+    await page.keyboard.press("ArrowRight");
+    const mapTab = page.getByRole("tab", { name: "Map" });
+    await expect(mapTab).toBeFocused();
+    await expect(mapTab).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tabpanel")).toHaveAttribute(
+      "aria-labelledby",
+      "explorer-tab-map",
+    );
+    await page.keyboard.press("Home");
+    await expect(listTab).toBeFocused();
+
+    // Walk the tab order to the first row and activate it with Enter.
+    await page.getByLabel("Search planning areas").focus();
+    for (let index = 0; index < 40; index += 1) {
+      const onRow = await page.evaluate(
+        () =>
+          document.activeElement?.matches(
+            '#explorer-view-panel a[href*="/areas/"]',
+          ) ?? false,
+      );
+      if (onRow) break;
+      await page.keyboard.press("Tab");
+    }
+    const rowLink = page.locator('#explorer-view-panel a[href*="/areas/"]').first();
+    await expect(rowLink).toBeFocused();
+    const rowHref = await rowLink.getAttribute("href");
+    expect(rowHref as string).toMatch(new RegExp(`^${BASE}/areas/[a-z-]+\\?`));
+
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`${BASE}/areas/[a-z-]+\\?`));
+    // The document load reset focus; the skip link is the first stop again and
+    // it must point inside the prefixed page.
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
+      true,
+    );
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("link", { name: "Skip to main content" }),
+    ).toBeFocused();
+
+    const back = page.getByRole("link", { name: /back to explore/i });
+    // The link is server-rendered from the static fieldnote and only carries the
+    // resolved selection once the island hydrates — the same wait the R09 round
+    // trip below performs. Reading the static default would assert an empty
+    // query instead of the round-tripped selection.
+    await expect(back).toHaveAttribute("href", /[?&]from=explore/);
+    const backHref = (await back.getAttribute("href")) as string;
+    expect(backHref).toMatch(new RegExp(`^${BASE}/explore\\?`));
+    const backUrl = new URL(backHref, page.url());
+    expect(backUrl.searchParams.get("property")).toBe("hdb");
+    expect(backUrl.searchParams.get("period")).toBe("year_2025");
+    await back.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`${BASE}/explore\\?`));
+    await expect(page.getByRole("radio", { name: "HDB" })).toBeChecked();
+    await expect(page.getByRole("list", { name: "Planning areas" })).toBeVisible({
+      timeout: 45_000,
+    });
+  });
+
+  test("the leaderboard dialog closes on Escape and restores focus under the prefix", async ({
+    page,
+  }) => {
+    await page.goto(at("/dashboard/leaderboard"));
+    const trigger = page.getByRole("button", {
+      name: "View metric definitions",
+    });
+    await expect(trigger).toBeVisible({ timeout: 45_000 });
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+
+    const dialog = page.getByRole("dialog", { name: /Metric Definitions/ });
+    await expect(dialog).toBeVisible();
+    expect(
+      await page.evaluate(
+        () =>
+          document
+            .querySelector('[role="dialog"]')
+            ?.contains(document.activeElement) ?? false,
+      ),
+    ).toBe(true);
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    expect(
+      await page.evaluate(() => document.querySelector('[role="dialog"]') === null),
+    ).toBe(true);
   });
 });

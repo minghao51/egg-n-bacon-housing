@@ -42,7 +42,7 @@
         "meta_analysis",
         "cross_study"
       ],
-      "filesScanned": 273,
+      "filesScanned": 280,
       "matchCount": 0,
       "matches": [],
       "matchesTruncated": false,
@@ -719,11 +719,11 @@
     },
     "docs/analytics/editions/facility-premiums/2026-11-17/facility-premiums.md": {
       "bytes": 32686,
-      "sha256": "8027e19e6d4cc8fd2402b7dd1691d1e5ab7eaf4baae547605914380fbe38f6ea"
+      "sha256": "03d99905fd52efb604c54f3f2ea0e53153adec1e055165cf7f3ea1305d21b7d1"
     },
     "docs/analytics/editions/lease-decay/2026-11-20/lease-decay.md": {
       "bytes": 49205,
-      "sha256": "c772a1643a1f968b07f06598c07787adc1032488a1862cded9ed723f1b368918"
+      "sha256": "ce8721d0eb31cb3db61b0a7a8749a2f13bb448776bf89b2204adb9f1f530c100"
     },
     "docs/analytics/editions/legacy/2026-11-12/amenity-impact.md": {
       "bytes": 8995,
@@ -791,15 +791,15 @@
     },
     "docs/analytics/editions/market-segments/2026-11-20/market-segments.md": {
       "bytes": 47263,
-      "sha256": "efc8841e4420084072c926e19bbf36ed42b53603dd9661a23e00c0a6257f4167"
+      "sha256": "87d736d8f4a5ce0a352476e77cf05fb60bda6ed5a0dc4645333213bfe86a91e0"
     },
     "docs/analytics/editions/mrt-impact/2026-11-20/mrt-impact.md": {
       "bytes": 41017,
-      "sha256": "40a5004c51fa0670f4e4cc2c7d9cc178996632aad2446a7cf9bcc25af5a93a05"
+      "sha256": "5df280042721ee74b768b9066e06a49aa1ec70ea0a1cd96a32a34fa38c5c12b4"
     },
     "docs/analytics/editions/price-forecasts/2026-11-20/price-forecasts.md": {
       "bytes": 44790,
-      "sha256": "7cc937aecca5886cd693eb79e7e72a7879e75bc95cc0b23493703e7f127af616"
+      "sha256": "b6318219d592e32aa98bb364254ee4385d957a57c989d96fb40e9968908239f4"
     },
     "docs/analytics/editions/rental-yields/2026-11-14/rental-yields.md": {
       "bytes": 10323,
@@ -807,19 +807,19 @@
     },
     "docs/analytics/editions/school-quality/2026-11-20/school-quality.md": {
       "bytes": 54376,
-      "sha256": "5306546ca5ba30230823c5b8cac24bf1867381fcb032f43032ca49a0e322ad9d"
+      "sha256": "e279c1c8b7d76ff409118e641b343c15ce36910ec95c4e0dc8bc0f35354d4606"
     },
     "docs/analytics/editions/spatial-autocorrelation/2026-11-20/spatial-autocorrelation.md": {
       "bytes": 54274,
-      "sha256": "d1363aafce5489f6a4e5bdb663f0f93fa29746ef972177ad8ae91483550d84ee"
+      "sha256": "d45e02fd9d8b518fcd77d4d3282e694562decebe3328282d09aa5e17e5d47bce"
     },
     "docs/analytics/editions/spatial-hotspots/2026-11-20/spatial-hotspots.md": {
       "bytes": 38473,
-      "sha256": "81236f9abc1214424e6ef7a0ad1c0bed98300c0b6291ab167958a38f6cdea072"
+      "sha256": "54d80a713e940f8b5921f9eecca09f3d7f710a3047c73f79c2baba316f714d79"
     },
     "docs/analytics/editions/temporal-evolution/2026-11-15/temporal-evolution.md": {
       "bytes": 28653,
-      "sha256": "d95beefc8386291ffa60c94db6c0d9a5b9f9b289e52cf9c6a74c5517d4b02b8d"
+      "sha256": "91d636b8abc8e49fff706d753b810667f7bff703c8e9e65d75e75c87e0e63ada"
     },
     "docs/implementation/artifacts/rs01-source-inventory.json": {
       "bytes": 73080,
@@ -831,7 +831,7 @@
     },
     "docs/implementation/artifacts/rs03-temporal-evolution-evidence.json": {
       "bytes": 95350,
-      "sha256": "1f0aef749b9f26b6f2f4a5f09cd472956080a413a11397c2160fd45759f71012"
+      "sha256": "3df5f283b22f8f931927d39f1a9fa3d17ae96f5cf1f098050978db8031ca80b7"
     },
     "docs/implementation/artifacts/rs04-amenity-impact-evidence.json": {
       "bytes": 51275,
@@ -839,43 +839,43 @@
     },
     "docs/implementation/artifacts/rs05-facility-premiums-evidence.json": {
       "bytes": 72411,
-      "sha256": "8bdc5b8465907bbbe98851841b4080caa4fb246b8ed8e61503d59bcedf348970"
+      "sha256": "5d0584f752f5d24ca95c55fab698e1590afc7f0641ab096c837e8af141997e55"
     },
     "docs/implementation/artifacts/rs06-lease-decay-evidence.json": {
-      "bytes": 185159,
-      "sha256": "496b63b5e1a4d7fc8d2399e70d81f063203fd6777ed73f7801ac1839db78560e"
+      "bytes": 186504,
+      "sha256": "4c5a19187020e0b33d3aba8eee0aefccc329b6154e00a2e865380d1d244f32bf"
     },
     "docs/implementation/artifacts/rs07-mrt-impact-evidence.json": {
-      "bytes": 195923,
-      "sha256": "bfb2c51800a65c622a402c130728efc0cebe1e84d0e36e6713223a96b9099e40"
+      "bytes": 198983,
+      "sha256": "e1fc95fa083aaebf5470e258af3e2dd492af7caafe833c48555a5902fa144a8a"
     },
     "docs/implementation/artifacts/rs08-school-quality-evidence.json": {
-      "bytes": 240533,
-      "sha256": "1a02b6fa089d7d0f0f4767c173d4f476c38639d2123537fa231e71aa2b387e1d"
+      "bytes": 242290,
+      "sha256": "6a1c469bad4680e1efd8e802e7451c03725ae825826dbbde5122ea4168e683d8"
     },
     "docs/implementation/artifacts/rs09-macro-sensitivity-evidence.json": {
       "bytes": 96351,
-      "sha256": "ae403f11db8786e4258418d8791c6e0255fe2f4800d32e624f4014b6af629d7b"
+      "sha256": "0738575337581cf2a674a05c69ea3d31d755e54b5a9e9fcbac6711632a6d19db"
     },
     "docs/implementation/artifacts/rs10-market-segments-evidence.json": {
       "bytes": 103106,
-      "sha256": "163273c4524bea3b45b2f53a0219ee459a7ce69812f49524218c2eda76bc9167"
+      "sha256": "4af8d9f18c3aa4d931528f48f928a2aa282e7f9b40ab2b20587f3becb40f82cd"
     },
     "docs/implementation/artifacts/rs11-spatial-autocorrelation-evidence.json": {
       "bytes": 92531,
-      "sha256": "0f2442ce74c2c6255b70ffd4b7ff94dc59b59c663af9e5de11519363e10fa4f7"
+      "sha256": "48630874f508f8af0e75b6312703017aab60c3d63c16b7a2ebce3b8d7b54c057"
     },
     "docs/implementation/artifacts/rs12-spatial-hotspots-evidence.json": {
-      "bytes": 170755,
-      "sha256": "8103ac7579050a1f70aea713a4d23b673738684f550d5ef6769436baebc18567"
+      "bytes": 170945,
+      "sha256": "49e058cc04b4b8d1e5d70398ba4be8ccd9e972c7a2c11afcfa3d33fcd53a0705"
     },
     "docs/implementation/artifacts/rs13-causal-inference-overview-evidence.json": {
       "bytes": 87284,
-      "sha256": "d01d9d5f440a07a82f575fe3bc19c3e693ac315600097b304c39aba24130d059"
+      "sha256": "04e5081a27b7ac97cf6429ba383422020a4e3a255fae173f03b5b0b756ac8edd"
     },
     "docs/implementation/artifacts/rs14-price-forecasts-evidence.json": {
-      "bytes": 190694,
-      "sha256": "8d309700ff15a10501e758e27adb3d80409b745ce6d004803904f3828ff3a386"
+      "bytes": 190696,
+      "sha256": "58f52ae3d6c48d76de3cd6777897b53fd7103642389a6aeda63d5c8a82409912"
     }
   },
   "legacyClaims": [
@@ -1742,7 +1742,7 @@
           }
         }
       },
-      "stringValuesCompared": 15327
+      "stringValuesCompared": 15393
     },
     "meaning": "the sentinel-string state is measured on whole values, not by substring, and the two scopes are reported apart: a placeholder in a field this register cites would appear under citedFields, and the ledger-wide scan is a disclosure of the same test elsewhere, split by ledger and by field path. The scan's sibling set is the register's series list minus the page's own series, so adding a signature elsewhere can only change it by changing the register, and signing this page cannot change it at all",
     "siblingSet": {
@@ -1915,7 +1915,7 @@
             "publication"
           ],
           "rolesComplete": true,
-          "sharedArtifactSha256": "d01d9d5f440a07a82f575fe3bc19c3e693ac315600097b304c39aba24130d059"
+          "sharedArtifactSha256": "04e5081a27b7ac97cf6429ba383422020a4e3a255fae173f03b5b0b756ac8edd"
         },
         "claimDispositions": {
           "byValue": {
@@ -1977,11 +1977,11 @@
         "ledger": {
           "bytes": 87284,
           "contentMatchesPin": true,
-          "contentSha256": "d01d9d5f440a07a82f575fe3bc19c3e693ac315600097b304c39aba24130d059",
+          "contentSha256": "04e5081a27b7ac97cf6429ba383422020a4e3a255fae173f03b5b0b756ac8edd",
           "path": "docs/implementation/artifacts/rs13-causal-inference-overview-evidence.json",
-          "pin": "d01d9d5f440a07a82f575fe3bc19c3e693ac315600097b304c39aba24130d059",
+          "pin": "04e5081a27b7ac97cf6429ba383422020a4e3a255fae173f03b5b0b756ac8edd",
           "rawMatchesPin": true,
-          "rawSha256": "d01d9d5f440a07a82f575fe3bc19c3e693ac315600097b304c39aba24130d059",
+          "rawSha256": "04e5081a27b7ac97cf6429ba383422020a4e3a255fae173f03b5b0b756ac8edd",
           "resolution": "raw-bytes",
           "serialisationDrift": null,
           "state": "measured"
@@ -2113,7 +2113,7 @@
             "publication"
           ],
           "rolesComplete": true,
-          "sharedArtifactSha256": "8bdc5b8465907bbbe98851841b4080caa4fb246b8ed8e61503d59bcedf348970"
+          "sharedArtifactSha256": "5d0584f752f5d24ca95c55fab698e1590afc7f0641ab096c837e8af141997e55"
         },
         "claimDispositions": {
           "byValue": {
@@ -2129,7 +2129,7 @@
         "currentEdition": {
           "assetsPinned": 0,
           "editionId": "facility-premiums-2026-11-17",
-          "editionSha256": "8027e19e6d4cc8fd2402b7dd1691d1e5ab7eaf4baae547605914380fbe38f6ea",
+          "editionSha256": "03d99905fd52efb604c54f3f2ea0e53153adec1e055165cf7f3ea1305d21b7d1",
           "editorialStatus": "published",
           "evidenceStatus": "approved",
           "frozenSource": "docs/analytics/editions/facility-premiums/2026-11-17/facility-premiums.md",
@@ -2160,8 +2160,8 @@
           "matchesPin": true,
           "matchesPinState": "matches",
           "path": "docs/analytics/editions/facility-premiums/2026-11-17/facility-premiums.md",
-          "pin": "8027e19e6d4cc8fd2402b7dd1691d1e5ab7eaf4baae547605914380fbe38f6ea",
-          "sha256": "8027e19e6d4cc8fd2402b7dd1691d1e5ab7eaf4baae547605914380fbe38f6ea"
+          "pin": "03d99905fd52efb604c54f3f2ea0e53153adec1e055165cf7f3ea1305d21b7d1",
+          "sha256": "03d99905fd52efb604c54f3f2ea0e53153adec1e055165cf7f3ea1305d21b7d1"
         },
         "editionsRegistered": 2,
         "frameDependency": {
@@ -2175,11 +2175,11 @@
         "ledger": {
           "bytes": 72411,
           "contentMatchesPin": true,
-          "contentSha256": "8bdc5b8465907bbbe98851841b4080caa4fb246b8ed8e61503d59bcedf348970",
+          "contentSha256": "5d0584f752f5d24ca95c55fab698e1590afc7f0641ab096c837e8af141997e55",
           "path": "docs/implementation/artifacts/rs05-facility-premiums-evidence.json",
-          "pin": "8bdc5b8465907bbbe98851841b4080caa4fb246b8ed8e61503d59bcedf348970",
+          "pin": "5d0584f752f5d24ca95c55fab698e1590afc7f0641ab096c837e8af141997e55",
           "rawMatchesPin": true,
-          "rawSha256": "8bdc5b8465907bbbe98851841b4080caa4fb246b8ed8e61503d59bcedf348970",
+          "rawSha256": "5d0584f752f5d24ca95c55fab698e1590afc7f0641ab096c837e8af141997e55",
           "resolution": "raw-bytes",
           "serialisationDrift": null,
           "state": "measured"
@@ -2302,7 +2302,7 @@
             "publication"
           ],
           "rolesComplete": true,
-          "sharedArtifactSha256": "496b63b5e1a4d7fc8d2399e70d81f063203fd6777ed73f7801ac1839db78560e"
+          "sharedArtifactSha256": "4c5a19187020e0b33d3aba8eee0aefccc329b6154e00a2e865380d1d244f32bf"
         },
         "claimDispositions": {
           "byValue": {
@@ -2318,7 +2318,7 @@
         "currentEdition": {
           "assetsPinned": 0,
           "editionId": "lease-decay-2026-11-20",
-          "editionSha256": "c772a1643a1f968b07f06598c07787adc1032488a1862cded9ed723f1b368918",
+          "editionSha256": "ce8721d0eb31cb3db61b0a7a8749a2f13bb448776bf89b2204adb9f1f530c100",
           "editorialStatus": "published",
           "evidenceStatus": "approved",
           "frozenSource": "docs/analytics/editions/lease-decay/2026-11-20/lease-decay.md",
@@ -2349,8 +2349,8 @@
           "matchesPin": true,
           "matchesPinState": "matches",
           "path": "docs/analytics/editions/lease-decay/2026-11-20/lease-decay.md",
-          "pin": "c772a1643a1f968b07f06598c07787adc1032488a1862cded9ed723f1b368918",
-          "sha256": "c772a1643a1f968b07f06598c07787adc1032488a1862cded9ed723f1b368918"
+          "pin": "ce8721d0eb31cb3db61b0a7a8749a2f13bb448776bf89b2204adb9f1f530c100",
+          "sha256": "ce8721d0eb31cb3db61b0a7a8749a2f13bb448776bf89b2204adb9f1f530c100"
         },
         "editionsRegistered": 2,
         "frameDependency": {
@@ -2362,13 +2362,13 @@
         },
         "id": "lease-decay",
         "ledger": {
-          "bytes": 185159,
+          "bytes": 186504,
           "contentMatchesPin": true,
-          "contentSha256": "496b63b5e1a4d7fc8d2399e70d81f063203fd6777ed73f7801ac1839db78560e",
+          "contentSha256": "4c5a19187020e0b33d3aba8eee0aefccc329b6154e00a2e865380d1d244f32bf",
           "path": "docs/implementation/artifacts/rs06-lease-decay-evidence.json",
-          "pin": "496b63b5e1a4d7fc8d2399e70d81f063203fd6777ed73f7801ac1839db78560e",
+          "pin": "4c5a19187020e0b33d3aba8eee0aefccc329b6154e00a2e865380d1d244f32bf",
           "rawMatchesPin": true,
-          "rawSha256": "496b63b5e1a4d7fc8d2399e70d81f063203fd6777ed73f7801ac1839db78560e",
+          "rawSha256": "4c5a19187020e0b33d3aba8eee0aefccc329b6154e00a2e865380d1d244f32bf",
           "resolution": "raw-bytes",
           "serialisationDrift": null,
           "state": "measured"
@@ -2403,7 +2403,7 @@
             "publication"
           ],
           "rolesComplete": true,
-          "sharedArtifactSha256": "ae403f11db8786e4258418d8791c6e0255fe2f4800d32e624f4014b6af629d7b"
+          "sharedArtifactSha256": "0738575337581cf2a674a05c69ea3d31d755e54b5a9e9fcbac6711632a6d19db"
         },
         "claimDispositions": {
           "byValue": {
@@ -2464,11 +2464,11 @@
         "ledger": {
           "bytes": 96351,
           "contentMatchesPin": true,
-          "contentSha256": "ae403f11db8786e4258418d8791c6e0255fe2f4800d32e624f4014b6af629d7b",
+          "contentSha256": "0738575337581cf2a674a05c69ea3d31d755e54b5a9e9fcbac6711632a6d19db",
           "path": "docs/implementation/artifacts/rs09-macro-sensitivity-evidence.json",
-          "pin": "ae403f11db8786e4258418d8791c6e0255fe2f4800d32e624f4014b6af629d7b",
+          "pin": "0738575337581cf2a674a05c69ea3d31d755e54b5a9e9fcbac6711632a6d19db",
           "rawMatchesPin": true,
-          "rawSha256": "ae403f11db8786e4258418d8791c6e0255fe2f4800d32e624f4014b6af629d7b",
+          "rawSha256": "0738575337581cf2a674a05c69ea3d31d755e54b5a9e9fcbac6711632a6d19db",
           "resolution": "raw-bytes",
           "serialisationDrift": null,
           "state": "measured"
@@ -2503,7 +2503,7 @@
             "publication"
           ],
           "rolesComplete": true,
-          "sharedArtifactSha256": "163273c4524bea3b45b2f53a0219ee459a7ce69812f49524218c2eda76bc9167"
+          "sharedArtifactSha256": "4af8d9f18c3aa4d931528f48f928a2aa282e7f9b40ab2b20587f3becb40f82cd"
         },
         "claimDispositions": {
           "byValue": {
@@ -2519,7 +2519,7 @@
         "currentEdition": {
           "assetsPinned": 0,
           "editionId": "market-segments-2026-11-20",
-          "editionSha256": "efc8841e4420084072c926e19bbf36ed42b53603dd9661a23e00c0a6257f4167",
+          "editionSha256": "87d736d8f4a5ce0a352476e77cf05fb60bda6ed5a0dc4645333213bfe86a91e0",
           "editorialStatus": "published",
           "evidenceStatus": "approved",
           "frozenSource": "docs/analytics/editions/market-segments/2026-11-20/market-segments.md",
@@ -2550,8 +2550,8 @@
           "matchesPin": true,
           "matchesPinState": "matches",
           "path": "docs/analytics/editions/market-segments/2026-11-20/market-segments.md",
-          "pin": "efc8841e4420084072c926e19bbf36ed42b53603dd9661a23e00c0a6257f4167",
-          "sha256": "efc8841e4420084072c926e19bbf36ed42b53603dd9661a23e00c0a6257f4167"
+          "pin": "87d736d8f4a5ce0a352476e77cf05fb60bda6ed5a0dc4645333213bfe86a91e0",
+          "sha256": "87d736d8f4a5ce0a352476e77cf05fb60bda6ed5a0dc4645333213bfe86a91e0"
         },
         "editionsRegistered": 2,
         "frameDependency": {
@@ -2565,11 +2565,11 @@
         "ledger": {
           "bytes": 103106,
           "contentMatchesPin": true,
-          "contentSha256": "163273c4524bea3b45b2f53a0219ee459a7ce69812f49524218c2eda76bc9167",
+          "contentSha256": "4af8d9f18c3aa4d931528f48f928a2aa282e7f9b40ab2b20587f3becb40f82cd",
           "path": "docs/implementation/artifacts/rs10-market-segments-evidence.json",
-          "pin": "163273c4524bea3b45b2f53a0219ee459a7ce69812f49524218c2eda76bc9167",
+          "pin": "4af8d9f18c3aa4d931528f48f928a2aa282e7f9b40ab2b20587f3becb40f82cd",
           "rawMatchesPin": true,
-          "rawSha256": "163273c4524bea3b45b2f53a0219ee459a7ce69812f49524218c2eda76bc9167",
+          "rawSha256": "4af8d9f18c3aa4d931528f48f928a2aa282e7f9b40ab2b20587f3becb40f82cd",
           "resolution": "raw-bytes",
           "serialisationDrift": null,
           "state": "measured"
@@ -2604,7 +2604,7 @@
             "publication"
           ],
           "rolesComplete": true,
-          "sharedArtifactSha256": "bfb2c51800a65c622a402c130728efc0cebe1e84d0e36e6713223a96b9099e40"
+          "sharedArtifactSha256": "e1fc95fa083aaebf5470e258af3e2dd492af7caafe833c48555a5902fa144a8a"
         },
         "claimDispositions": {
           "byValue": {
@@ -2620,7 +2620,7 @@
         "currentEdition": {
           "assetsPinned": 0,
           "editionId": "mrt-impact-2026-11-20",
-          "editionSha256": "40a5004c51fa0670f4e4cc2c7d9cc178996632aad2446a7cf9bcc25af5a93a05",
+          "editionSha256": "5df280042721ee74b768b9066e06a49aa1ec70ea0a1cd96a32a34fa38c5c12b4",
           "editorialStatus": "published",
           "evidenceStatus": "approved",
           "frozenSource": "docs/analytics/editions/mrt-impact/2026-11-20/mrt-impact.md",
@@ -2638,8 +2638,8 @@
           "matchesPin": true,
           "matchesPinState": "matches",
           "path": "docs/analytics/editions/mrt-impact/2026-11-20/mrt-impact.md",
-          "pin": "40a5004c51fa0670f4e4cc2c7d9cc178996632aad2446a7cf9bcc25af5a93a05",
-          "sha256": "40a5004c51fa0670f4e4cc2c7d9cc178996632aad2446a7cf9bcc25af5a93a05"
+          "pin": "5df280042721ee74b768b9066e06a49aa1ec70ea0a1cd96a32a34fa38c5c12b4",
+          "sha256": "5df280042721ee74b768b9066e06a49aa1ec70ea0a1cd96a32a34fa38c5c12b4"
         },
         "editionsRegistered": 2,
         "frameDependency": {
@@ -2651,13 +2651,13 @@
         },
         "id": "mrt-impact",
         "ledger": {
-          "bytes": 195923,
+          "bytes": 198983,
           "contentMatchesPin": true,
-          "contentSha256": "bfb2c51800a65c622a402c130728efc0cebe1e84d0e36e6713223a96b9099e40",
+          "contentSha256": "e1fc95fa083aaebf5470e258af3e2dd492af7caafe833c48555a5902fa144a8a",
           "path": "docs/implementation/artifacts/rs07-mrt-impact-evidence.json",
-          "pin": "bfb2c51800a65c622a402c130728efc0cebe1e84d0e36e6713223a96b9099e40",
+          "pin": "e1fc95fa083aaebf5470e258af3e2dd492af7caafe833c48555a5902fa144a8a",
           "rawMatchesPin": true,
-          "rawSha256": "bfb2c51800a65c622a402c130728efc0cebe1e84d0e36e6713223a96b9099e40",
+          "rawSha256": "e1fc95fa083aaebf5470e258af3e2dd492af7caafe833c48555a5902fa144a8a",
           "resolution": "raw-bytes",
           "serialisationDrift": null,
           "state": "measured"
@@ -2692,7 +2692,7 @@
             "publication"
           ],
           "rolesComplete": true,
-          "sharedArtifactSha256": "8d309700ff15a10501e758e27adb3d80409b745ce6d004803904f3828ff3a386"
+          "sharedArtifactSha256": "58f52ae3d6c48d76de3cd6777897b53fd7103642389a6aeda63d5c8a82409912"
         },
         "claimDispositions": {
           "byValue": {
@@ -2707,7 +2707,7 @@
         "currentEdition": {
           "assetsPinned": 0,
           "editionId": "price-forecasts-2026-11-20",
-          "editionSha256": "7cc937aecca5886cd693eb79e7e72a7879e75bc95cc0b23493703e7f127af616",
+          "editionSha256": "b6318219d592e32aa98bb364254ee4385d957a57c989d96fb40e9968908239f4",
           "editorialStatus": "published",
           "evidenceStatus": "approved",
           "frozenSource": "docs/analytics/editions/price-forecasts/2026-11-20/price-forecasts.md",
@@ -2738,8 +2738,8 @@
           "matchesPin": true,
           "matchesPinState": "matches",
           "path": "docs/analytics/editions/price-forecasts/2026-11-20/price-forecasts.md",
-          "pin": "7cc937aecca5886cd693eb79e7e72a7879e75bc95cc0b23493703e7f127af616",
-          "sha256": "7cc937aecca5886cd693eb79e7e72a7879e75bc95cc0b23493703e7f127af616"
+          "pin": "b6318219d592e32aa98bb364254ee4385d957a57c989d96fb40e9968908239f4",
+          "sha256": "b6318219d592e32aa98bb364254ee4385d957a57c989d96fb40e9968908239f4"
         },
         "editionsRegistered": 2,
         "frameDependency": {
@@ -2751,13 +2751,13 @@
         },
         "id": "price-forecasts",
         "ledger": {
-          "bytes": 190694,
+          "bytes": 190696,
           "contentMatchesPin": true,
-          "contentSha256": "8d309700ff15a10501e758e27adb3d80409b745ce6d004803904f3828ff3a386",
+          "contentSha256": "58f52ae3d6c48d76de3cd6777897b53fd7103642389a6aeda63d5c8a82409912",
           "path": "docs/implementation/artifacts/rs14-price-forecasts-evidence.json",
-          "pin": "8d309700ff15a10501e758e27adb3d80409b745ce6d004803904f3828ff3a386",
+          "pin": "58f52ae3d6c48d76de3cd6777897b53fd7103642389a6aeda63d5c8a82409912",
           "rawMatchesPin": true,
-          "rawSha256": "8d309700ff15a10501e758e27adb3d80409b745ce6d004803904f3828ff3a386",
+          "rawSha256": "58f52ae3d6c48d76de3cd6777897b53fd7103642389a6aeda63d5c8a82409912",
           "resolution": "raw-bytes",
           "serialisationDrift": null,
           "state": "measured"
@@ -2888,7 +2888,7 @@
             "publication"
           ],
           "rolesComplete": true,
-          "sharedArtifactSha256": "1a02b6fa089d7d0f0f4767c173d4f476c38639d2123537fa231e71aa2b387e1d"
+          "sharedArtifactSha256": "6a1c469bad4680e1efd8e802e7451c03725ae825826dbbde5122ea4168e683d8"
         },
         "claimDispositions": {
           "byValue": {
@@ -2904,7 +2904,7 @@
         "currentEdition": {
           "assetsPinned": 0,
           "editionId": "school-quality-2026-11-20",
-          "editionSha256": "5306546ca5ba30230823c5b8cac24bf1867381fcb032f43032ca49a0e322ad9d",
+          "editionSha256": "e279c1c8b7d76ff409118e641b343c15ce36910ec95c4e0dc8bc0f35354d4606",
           "editorialStatus": "published",
           "evidenceStatus": "approved",
           "frozenSource": "docs/analytics/editions/school-quality/2026-11-20/school-quality.md",
@@ -2935,8 +2935,8 @@
           "matchesPin": true,
           "matchesPinState": "matches",
           "path": "docs/analytics/editions/school-quality/2026-11-20/school-quality.md",
-          "pin": "5306546ca5ba30230823c5b8cac24bf1867381fcb032f43032ca49a0e322ad9d",
-          "sha256": "5306546ca5ba30230823c5b8cac24bf1867381fcb032f43032ca49a0e322ad9d"
+          "pin": "e279c1c8b7d76ff409118e641b343c15ce36910ec95c4e0dc8bc0f35354d4606",
+          "sha256": "e279c1c8b7d76ff409118e641b343c15ce36910ec95c4e0dc8bc0f35354d4606"
         },
         "editionsRegistered": 2,
         "frameDependency": {
@@ -2948,13 +2948,13 @@
         },
         "id": "school-quality",
         "ledger": {
-          "bytes": 240533,
+          "bytes": 242290,
           "contentMatchesPin": true,
-          "contentSha256": "1a02b6fa089d7d0f0f4767c173d4f476c38639d2123537fa231e71aa2b387e1d",
+          "contentSha256": "6a1c469bad4680e1efd8e802e7451c03725ae825826dbbde5122ea4168e683d8",
           "path": "docs/implementation/artifacts/rs08-school-quality-evidence.json",
-          "pin": "1a02b6fa089d7d0f0f4767c173d4f476c38639d2123537fa231e71aa2b387e1d",
+          "pin": "6a1c469bad4680e1efd8e802e7451c03725ae825826dbbde5122ea4168e683d8",
           "rawMatchesPin": true,
-          "rawSha256": "1a02b6fa089d7d0f0f4767c173d4f476c38639d2123537fa231e71aa2b387e1d",
+          "rawSha256": "6a1c469bad4680e1efd8e802e7451c03725ae825826dbbde5122ea4168e683d8",
           "resolution": "raw-bytes",
           "serialisationDrift": null,
           "state": "measured"
@@ -2989,7 +2989,7 @@
             "publication"
           ],
           "rolesComplete": true,
-          "sharedArtifactSha256": "0f2442ce74c2c6255b70ffd4b7ff94dc59b59c663af9e5de11519363e10fa4f7"
+          "sharedArtifactSha256": "48630874f508f8af0e75b6312703017aab60c3d63c16b7a2ebce3b8d7b54c057"
         },
         "claimDispositions": {
           "byValue": {
@@ -3005,7 +3005,7 @@
         "currentEdition": {
           "assetsPinned": 0,
           "editionId": "spatial-autocorrelation-2026-11-20",
-          "editionSha256": "d1363aafce5489f6a4e5bdb663f0f93fa29746ef972177ad8ae91483550d84ee",
+          "editionSha256": "d45e02fd9d8b518fcd77d4d3282e694562decebe3328282d09aa5e17e5d47bce",
           "editorialStatus": "published",
           "evidenceStatus": "approved",
           "frozenSource": "docs/analytics/editions/spatial-autocorrelation/2026-11-20/spatial-autocorrelation.md",
@@ -3036,8 +3036,8 @@
           "matchesPin": true,
           "matchesPinState": "matches",
           "path": "docs/analytics/editions/spatial-autocorrelation/2026-11-20/spatial-autocorrelation.md",
-          "pin": "d1363aafce5489f6a4e5bdb663f0f93fa29746ef972177ad8ae91483550d84ee",
-          "sha256": "d1363aafce5489f6a4e5bdb663f0f93fa29746ef972177ad8ae91483550d84ee"
+          "pin": "d45e02fd9d8b518fcd77d4d3282e694562decebe3328282d09aa5e17e5d47bce",
+          "sha256": "d45e02fd9d8b518fcd77d4d3282e694562decebe3328282d09aa5e17e5d47bce"
         },
         "editionsRegistered": 2,
         "frameDependency": {
@@ -3051,11 +3051,11 @@
         "ledger": {
           "bytes": 92531,
           "contentMatchesPin": true,
-          "contentSha256": "0f2442ce74c2c6255b70ffd4b7ff94dc59b59c663af9e5de11519363e10fa4f7",
+          "contentSha256": "48630874f508f8af0e75b6312703017aab60c3d63c16b7a2ebce3b8d7b54c057",
           "path": "docs/implementation/artifacts/rs11-spatial-autocorrelation-evidence.json",
-          "pin": "0f2442ce74c2c6255b70ffd4b7ff94dc59b59c663af9e5de11519363e10fa4f7",
+          "pin": "48630874f508f8af0e75b6312703017aab60c3d63c16b7a2ebce3b8d7b54c057",
           "rawMatchesPin": true,
-          "rawSha256": "0f2442ce74c2c6255b70ffd4b7ff94dc59b59c663af9e5de11519363e10fa4f7",
+          "rawSha256": "48630874f508f8af0e75b6312703017aab60c3d63c16b7a2ebce3b8d7b54c057",
           "resolution": "raw-bytes",
           "serialisationDrift": null,
           "state": "measured"
@@ -3090,7 +3090,7 @@
             "publication"
           ],
           "rolesComplete": true,
-          "sharedArtifactSha256": "8103ac7579050a1f70aea713a4d23b673738684f550d5ef6769436baebc18567"
+          "sharedArtifactSha256": "49e058cc04b4b8d1e5d70398ba4be8ccd9e972c7a2c11afcfa3d33fcd53a0705"
         },
         "claimDispositions": {
           "byValue": {
@@ -3106,7 +3106,7 @@
         "currentEdition": {
           "assetsPinned": 1,
           "editionId": "spatial-hotspots-2026-11-20",
-          "editionSha256": "81236f9abc1214424e6ef7a0ad1c0bed98300c0b6291ab167958a38f6cdea072",
+          "editionSha256": "54d80a713e940f8b5921f9eecca09f3d7f710a3047c73f79c2baba316f714d79",
           "editorialStatus": "published",
           "evidenceStatus": "approved",
           "frozenSource": "docs/analytics/editions/spatial-hotspots/2026-11-20/spatial-hotspots.md",
@@ -3137,8 +3137,8 @@
           "matchesPin": true,
           "matchesPinState": "matches",
           "path": "docs/analytics/editions/spatial-hotspots/2026-11-20/spatial-hotspots.md",
-          "pin": "81236f9abc1214424e6ef7a0ad1c0bed98300c0b6291ab167958a38f6cdea072",
-          "sha256": "81236f9abc1214424e6ef7a0ad1c0bed98300c0b6291ab167958a38f6cdea072"
+          "pin": "54d80a713e940f8b5921f9eecca09f3d7f710a3047c73f79c2baba316f714d79",
+          "sha256": "54d80a713e940f8b5921f9eecca09f3d7f710a3047c73f79c2baba316f714d79"
         },
         "editionsRegistered": 2,
         "frameDependency": {
@@ -3150,13 +3150,13 @@
         },
         "id": "spatial-hotspots",
         "ledger": {
-          "bytes": 170755,
+          "bytes": 170945,
           "contentMatchesPin": true,
-          "contentSha256": "8103ac7579050a1f70aea713a4d23b673738684f550d5ef6769436baebc18567",
+          "contentSha256": "49e058cc04b4b8d1e5d70398ba4be8ccd9e972c7a2c11afcfa3d33fcd53a0705",
           "path": "docs/implementation/artifacts/rs12-spatial-hotspots-evidence.json",
-          "pin": "8103ac7579050a1f70aea713a4d23b673738684f550d5ef6769436baebc18567",
+          "pin": "49e058cc04b4b8d1e5d70398ba4be8ccd9e972c7a2c11afcfa3d33fcd53a0705",
           "rawMatchesPin": true,
-          "rawSha256": "8103ac7579050a1f70aea713a4d23b673738684f550d5ef6769436baebc18567",
+          "rawSha256": "49e058cc04b4b8d1e5d70398ba4be8ccd9e972c7a2c11afcfa3d33fcd53a0705",
           "resolution": "raw-bytes",
           "serialisationDrift": null,
           "state": "measured"
@@ -3191,7 +3191,7 @@
             "publication"
           ],
           "rolesComplete": true,
-          "sharedArtifactSha256": "1f0aef749b9f26b6f2f4a5f09cd472956080a413a11397c2160fd45759f71012"
+          "sharedArtifactSha256": "3df5f283b22f8f931927d39f1a9fa3d17ae96f5cf1f098050978db8031ca80b7"
         },
         "claimDispositions": {
           "byValue": {
@@ -3208,7 +3208,7 @@
         "currentEdition": {
           "assetsPinned": 0,
           "editionId": "temporal-evolution-2026-11-15",
-          "editionSha256": "d95beefc8386291ffa60c94db6c0d9a5b9f9b289e52cf9c6a74c5517d4b02b8d",
+          "editionSha256": "91d636b8abc8e49fff706d753b810667f7bff703c8e9e65d75e75c87e0e63ada",
           "editorialStatus": "published",
           "evidenceStatus": "approved",
           "frozenSource": "docs/analytics/editions/temporal-evolution/2026-11-15/temporal-evolution.md",
@@ -3239,8 +3239,8 @@
           "matchesPin": true,
           "matchesPinState": "matches",
           "path": "docs/analytics/editions/temporal-evolution/2026-11-15/temporal-evolution.md",
-          "pin": "d95beefc8386291ffa60c94db6c0d9a5b9f9b289e52cf9c6a74c5517d4b02b8d",
-          "sha256": "d95beefc8386291ffa60c94db6c0d9a5b9f9b289e52cf9c6a74c5517d4b02b8d"
+          "pin": "91d636b8abc8e49fff706d753b810667f7bff703c8e9e65d75e75c87e0e63ada",
+          "sha256": "91d636b8abc8e49fff706d753b810667f7bff703c8e9e65d75e75c87e0e63ada"
         },
         "editionsRegistered": 2,
         "frameDependency": {
@@ -3254,11 +3254,11 @@
         "ledger": {
           "bytes": 95350,
           "contentMatchesPin": true,
-          "contentSha256": "1f0aef749b9f26b6f2f4a5f09cd472956080a413a11397c2160fd45759f71012",
+          "contentSha256": "3df5f283b22f8f931927d39f1a9fa3d17ae96f5cf1f098050978db8031ca80b7",
           "path": "docs/implementation/artifacts/rs03-temporal-evolution-evidence.json",
-          "pin": "1f0aef749b9f26b6f2f4a5f09cd472956080a413a11397c2160fd45759f71012",
+          "pin": "3df5f283b22f8f931927d39f1a9fa3d17ae96f5cf1f098050978db8031ca80b7",
           "rawMatchesPin": true,
-          "rawSha256": "1f0aef749b9f26b6f2f4a5f09cd472956080a413a11397c2160fd45759f71012",
+          "rawSha256": "3df5f283b22f8f931927d39f1a9fa3d17ae96f5cf1f098050978db8031ca80b7",
           "resolution": "raw-bytes",
           "serialisationDrift": null,
           "state": "measured"

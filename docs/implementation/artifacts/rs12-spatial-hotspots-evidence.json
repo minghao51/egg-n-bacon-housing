@@ -3533,7 +3533,7 @@
         "app/src/components/studies/",
         "app/tests/"
       ],
-      "filesScanned": 345,
+      "filesScanned": 353,
       "method": "case-insensitive substring count per file; every matched file is listed with its count and first matching line. A match is a string occurrence, not a finding about origin",
       "retainedEditionNote": "frozen legacy editions stay IN the scan (their literals are what the token search is matched against); every other docs/analytics/editions/ path is excluded as programme output signed after this study started",
       "retainedEditionPrefix": "docs/analytics/editions/legacy/",

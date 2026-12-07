@@ -29,6 +29,7 @@ import {
   MAP_PROPERTY_TYPES,
   MAP_TIME_BASES,
 } from "../../src/utils/map-url-state";
+import { unsupportedMetricReason } from "../../src/utils/metric-support";
 
 /** Every metric the map selector offers, with the explorer equivalent or none. */
 function supportedMetrics() {
@@ -173,6 +174,14 @@ describe("buildMapHandoff — round trip for every combination", () => {
           );
           expect(handoff.note).toContain(
             "has no observed-comparison equivalent",
+          );
+          // R01: the note also names why the map quantity has no scoped value,
+          // from the same support matrix that withholds its fill.
+          expect(handoff.note).toContain(
+            "not published for a joint property-and-period scope",
+          );
+          expect(handoff.note).toContain(
+            unsupportedMetricReason(metric) ?? "never",
           );
 
           // The scope that *can* be preserved still is.

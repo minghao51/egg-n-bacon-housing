@@ -9,10 +9,13 @@ interface Props {
 
 const { dataset, baseUrl } = Astro.props;
 
+// Light-theme status palette (R11 follow-up A): dark ink on a pale tint of the
+// same hue, measured 8.70:1–9.16:1 against the composited tint. Kept identical
+// to `DatasetTable.tsx` so a dataset's badge reads the same on both pages.
 const STATUS_COLORS: Record<string, string> = {
-  available: "bg-green-900/20 text-green-400 border-green-700",
-  missing: "bg-amber-900/20 text-amber-400 border-amber-700",
-  error: "bg-red-900/20 text-red-400 border-red-700",
+  available: "bg-green-50 text-green-900 border-green-700",
+  missing: "bg-amber-50 text-amber-900 border-amber-700",
+  error: "bg-red-50 text-red-900 border-red-700",
 };
 
 const layerColor = LAYER_COLORS[dataset.layer] || "#b45309";

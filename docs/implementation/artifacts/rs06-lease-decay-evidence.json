@@ -124,7 +124,7 @@
         "app/src/components/studies/",
         "app/tests/"
       ],
-      "filesScanned": 260,
+      "filesScanned": 264,
       "meaning": "no lease-decay implementation was found on the scanned surface: every token match is prose (the frozen legacy texts, their live twins) or this series' stored-asset wiring in the app. Hits are NOT claimed to be uniformly prose or false positives — the files list records every one. The programme's own surfaces are excluded and the exclusion is disclosed here: app/src/components/studies/ (edition registry/pages), app/tests/ (fixtures), .secrets.baseline, docs/plans/ (the planning/spec surface: plan and audit prose about the method, which mentions lease_decay in the method's own vocabulary — pinning it made this ledger drift on the act of recording why it drifted), docs/guides/ (the operational surface: runbooks, setup notes and CI descriptions about the programme, whose prose names this study's --check command without implementing or evidencing its method — these scans establish absence FROM CODE, not absence from documentation), and docs/plans/2026-11-12-reporting-refresh-decisions.md (D12 register) are excluded; the frozen legacy originals stay IN the scan because the article's method claims are what the tokens are matched against. Every scanned file is pinned by sha256 and byte count in scannedFiles; scannedFilesManifestSha256 binds the set, and filesScanned is its length",
       "retainedEditionPrefix": "docs/analytics/editions/legacy/",
       "roots": [
@@ -145,29 +145,29 @@
           "sha256": "d963f91d140858e5eb34b190fe1236f6ea48c23e0333b4ba7a3788f20b1ec3aa"
         },
         {
-          "bytes": 9484,
+          "bytes": 21298,
           "path": "app/src/components/areas/AreaHistoryPanel.tsx",
-          "sha256": "d9eca8ae985d543cf2852112e10593402c4a038434b9c63ba65448b1d1d81487"
+          "sha256": "364b27189a36bc65433a84410538fd2d834d0bb792b2e28256dc805049decfd6"
         },
         {
-          "bytes": 16469,
+          "bytes": 17153,
           "path": "app/src/components/areas/AreaSectionPanel.tsx",
-          "sha256": "ccb77cb9a60ddae398d23a7b24dbc86dd91f636763b2bcb7bc66fe3425b9dae8"
+          "sha256": "61ddd936b79668b7a8fcb996508fffa0bdf2418bd28ffe3aa5771bffd4a8e277"
         },
         {
-          "bytes": 5941,
+          "bytes": 6835,
           "path": "app/src/components/catalog/DagGraph.tsx",
-          "sha256": "69dcaae2fcdd5d39fe2ad33dbf4b1ac59e62c31de5fed7adbe97d68a4e330946"
+          "sha256": "8dc2fd1f1429bc23c57b3169bdc9657c56cc8f4723d70453a24723b81e8f946a"
         },
         {
-          "bytes": 7961,
+          "bytes": 8187,
           "path": "app/src/components/catalog/DatasetTable.tsx",
-          "sha256": "4e3c5aa14294cdca3c5399b3424cd04b77372d9ff191352d17a3875c5b38af70"
+          "sha256": "c1ab792069116fce4906498234aed143f6d0bbbad9b350e43dc90b4b2dcd4506"
         },
         {
-          "bytes": 2243,
+          "bytes": 3052,
           "path": "app/src/components/catalog/LayerCard.tsx",
-          "sha256": "4452ba6377fb89cc5ca4734250241d8b4e6584cf7923c2119703fe73fb1b9173"
+          "sha256": "c58590d85a62d53d4940ab81e8266860bd159bce40fcee7bcc058f10abafd8b4"
         },
         {
           "bytes": 12850,
@@ -190,9 +190,9 @@
           "sha256": "f038eb50b1b6585117cae50f0378e89ea0fb2fdadd6585f87e5f461778c4adf2"
         },
         {
-          "bytes": 7505,
+          "bytes": 8116,
           "path": "app/src/components/charts/InlineChartRenderer.tsx",
-          "sha256": "9ad4f59eea1b5d29d637c56f686ea88663a27611cee966fbd3bdb1485d97b04b"
+          "sha256": "8d0c521399c2f341f4a9fd5ec4e49403d9f82eedc2182e53b61443f0aa07b912"
         },
         {
           "bytes": 4564,
@@ -215,9 +215,9 @@
           "sha256": "563b51e9fa17507629ea75659f86d5d7fa3a8cee465115a868e798340a9e1753"
         },
         {
-          "bytes": 29947,
+          "bytes": 31016,
           "path": "app/src/components/dashboard/MarketOverviewDashboard.tsx",
-          "sha256": "c906328e25d94a640284d9686645121b5229789658d9b2c92d4835281b7fd71f"
+          "sha256": "c744c6b8fd227997a8300aca6c11775d9bc76cd6a640e513d3749d2cba57fe5f"
         },
         {
           "bytes": 2238,
@@ -225,9 +225,9 @@
           "sha256": "113d59b244578d8811d47ba2fdd03405f29601698841b5d1dba85314d92d3135"
         },
         {
-          "bytes": 35084,
+          "bytes": 38465,
           "path": "app/src/components/dashboard/PriceMap.tsx",
-          "sha256": "cb47be6e167860aa1e330953663128db214183eccf11568e79c63d7c6be227f7"
+          "sha256": "bcf495d45b49fe764998ede94691df795b4ba9162ddd8633eea8fca4c2bf0d1e"
         },
         {
           "bytes": 2427,
@@ -280,14 +280,14 @@
           "sha256": "459b2f48618ea29ebc0fab4565427ea186714756c6f505ab478d448941b47820"
         },
         {
-          "bytes": 5404,
+          "bytes": 5704,
           "path": "app/src/components/dashboard/map/ArchiveLayerControl.tsx",
-          "sha256": "08d819db78074d44ea87c95f9bd49367c44c45bd134607c2af0f76e836fb52ab"
+          "sha256": "2197976b299503d9db2e548608e730d10023d79ec4eccd3ef9d9369a25fbfa4b"
         },
         {
-          "bytes": 7315,
+          "bytes": 7699,
           "path": "app/src/components/dashboard/map/lib/handoff.ts",
-          "sha256": "2e7f9c0f4c7da5b1501d87948592844f3a222106c6e152fa0ac60551f78fd5ed"
+          "sha256": "313be116a709094167047a2bea9ddb542a64fbac473fa2a74919acefb706d884"
         },
         {
           "bytes": 10839,
@@ -395,29 +395,29 @@
           "sha256": "0e9d1aded7d8baa91af10dba1d33c51a123e5c8ddf320dbf886b06571bced38b"
         },
         {
-          "bytes": 19589,
+          "bytes": 19761,
           "path": "app/src/components/explorer/ExplorerList.tsx",
-          "sha256": "4fb2571973abcd6c78b7ceb6cda183cdf6d3a664b1eaa7005b8445e0b4fc71b4"
+          "sha256": "9ce4c8f7b799a7aa452358f2d0be7eacf2d4308d7e8c0eca1b75b713be43bb74"
         },
         {
-          "bytes": 19589,
+          "bytes": 19794,
           "path": "app/src/components/explorer/ExplorerMap.tsx",
-          "sha256": "624b36df906b44fa496cae01d110f04eef190c0fd4c1fa75b001542762cb2782"
+          "sha256": "81b714aaef668444ffb43a178075bb1f8514e5fb042eca971a3c4dd83848ac5c"
         },
         {
-          "bytes": 9153,
+          "bytes": 13430,
           "path": "app/src/components/explorer/ExplorerSettings.tsx",
-          "sha256": "0d8c602b0d149498f787a63f1da10289156c3fe540aaccb20460b10849ced04b"
+          "sha256": "e67928be3b865a07177ed819732ea0305fc20b4131300013e8fa0716f0a5a36b"
         },
         {
-          "bytes": 10768,
+          "bytes": 11353,
           "path": "app/src/components/explorer/ExplorerView.tsx",
-          "sha256": "e86f3a29aeaff5dab8d24b5c88792e8175a0d9b6479735c85291662548bc0b8b"
+          "sha256": "49e792bf44898bedb41cfe1647a652e8481a26729af861b1d7831f28d85f5f0a"
         },
         {
-          "bytes": 24223,
+          "bytes": 26559,
           "path": "app/src/components/explorer/ExplorerWorkspace.tsx",
-          "sha256": "a2581208232a1c37ccae41387e5c7b1538552ed112510b5553eb7244d12d1b21"
+          "sha256": "e35f2a046ffd229e20f4fe22f363c599d8be839f1f15ff93e63afd58d5bea21f"
         },
         {
           "bytes": 5202,
@@ -630,19 +630,24 @@
           "sha256": "183aa1fb03f07a842aec84044a0223a7e95f5f6f23c89e03709b2d68431997a0"
         },
         {
-          "bytes": 2734,
+          "bytes": 9237,
           "path": "app/src/utils/area-history.ts",
-          "sha256": "a284b36ce468d509a2b6a65441594dd091d5d66d540d33ac805f8aba074f9755"
+          "sha256": "27535d13c8057158275164265d10454b3923c4fa2cb4693f11e5c7cf4d323dbd"
         },
         {
-          "bytes": 4394,
+          "bytes": 14481,
           "path": "app/src/utils/area-links.ts",
-          "sha256": "eaa9d4338b04db8538debc6a2fd6e128c4fe581464e6f4ba91df250c28aa0540"
+          "sha256": "f11022d2b835b5a99ce671a094debab1e45d03610a5ed8a2105a9dfe66913648"
         },
         {
           "bytes": 12762,
           "path": "app/src/utils/area-page.ts",
           "sha256": "6e54ceff32ac5db21311f7c6889df68a4668b0177828f894bfdcaa50c7f244c1"
+        },
+        {
+          "bytes": 4788,
+          "path": "app/src/utils/area-scope.ts",
+          "sha256": "90510ae0d764735ec078c3d343b03c922aca460cd667e994b1307bf475ab7186"
         },
         {
           "bytes": 11665,
@@ -670,9 +675,9 @@
           "sha256": "446cac88969bfec4e35b11ea72c4da171d98a54a99de1fd2e992a80a499b94f0"
         },
         {
-          "bytes": 10870,
+          "bytes": 20151,
           "path": "app/src/utils/data-parser.ts",
-          "sha256": "58c1e511dbc32a05e9d308fb2518d09a6810528f8709f7b9a0ebcb0a12ada936"
+          "sha256": "dd89c2114339d9836fc770087c5a33fd9207454c4abe133bc9e64f4d21730f16"
         },
         {
           "bytes": 6729,
@@ -683,6 +688,11 @@
           "bytes": 11587,
           "path": "app/src/utils/explorer-selection.ts",
           "sha256": "06ecf716d371d3d858833501d83a510634daa857873eadc5491bd839bee50a6e"
+        },
+        {
+          "bytes": 2642,
+          "path": "app/src/utils/explorer-view.ts",
+          "sha256": "ead2a74646492db9fd9d5021add08949a929186c7e13fd37a66d95a205fbffe2"
         },
         {
           "bytes": 898,
@@ -705,19 +715,24 @@
           "sha256": "2da318d9c7668897fdea9c8311638c05ba52c02ab3d4d9a1f6b94c3530365024"
         },
         {
-          "bytes": 16188,
+          "bytes": 16039,
           "path": "app/src/utils/leaderboard-observed.ts",
-          "sha256": "cc2c71471fb1c644f15877268e1d7735591ec6370608417f422c9598875f1ff8"
+          "sha256": "33e2c4beff2084fee20ed4953ece4d34685010c6a95748dfb2a51ac905943487"
         },
         {
-          "bytes": 23716,
+          "bytes": 24350,
           "path": "app/src/utils/map-archive.ts",
-          "sha256": "e23de6c83877e7598a1e9961b7e5f53c9e97a2aed1892a89c8406e9921853c27"
+          "sha256": "1275c084224afb75824588fe94fc3665b8134c4a4274ad6207fdc17f4eb77866"
         },
         {
           "bytes": 6535,
           "path": "app/src/utils/map-url-state.ts",
           "sha256": "443518a4385b019c4a1ccd9ee0aafcea90f01c6c2f188d57943a8a58b75007a3"
+        },
+        {
+          "bytes": 3810,
+          "path": "app/src/utils/metric-support.ts",
+          "sha256": "52430c2cb202c027e31dfbc2d3aa14b2a190b26c79af7d2763a6066de8a96366"
         },
         {
           "bytes": 9470,
@@ -740,9 +755,9 @@
           "sha256": "3388aad3cd70fa1525af99487b3ff9203fe41dc156588765662871ca04168aaf"
         },
         {
-          "bytes": 18163,
+          "bytes": 19591,
           "path": "app/src/utils/observed-pack-loader.ts",
-          "sha256": "8724c65f7c2ffd6ae5494cc7a435f93c46827dd9e8fce889955f557c37aac316"
+          "sha256": "b798179c1c05c0a61d7de327ca8f553a266e387fbcdb01c9c254382b28a083f2"
         },
         {
           "bytes": 19814,
@@ -755,9 +770,9 @@
           "sha256": "2a8817812164b6da55b86538da6e93dc5b6cc9573190cc80421a99f9ca43cb63"
         },
         {
-          "bytes": 21775,
+          "bytes": 22859,
           "path": "app/src/utils/release-manifest.ts",
-          "sha256": "ebd126c0835fb900e784fa91e31252b7e67f528b49082762e5815c56bbfb8f4b"
+          "sha256": "67da815a9558348177bd66057592a181f380ed8e0b609749c9f794ce76081e7e"
         },
         {
           "bytes": 2926,
@@ -1165,9 +1180,9 @@
           "sha256": "ae0232bb3f60060bcedc8dc57d24d62f6bf7de789433a4c547842626823ccd61"
         },
         {
-          "bytes": 12181,
+          "bytes": 12339,
           "path": "scripts/40_refresh_rolling.py",
-          "sha256": "ad4d2e6ec72ac623df554b20ea976bf2e2b4ab24400898c6c7ea2cfcc2554b5c"
+          "sha256": "1816e14734b34f0d01346810df104f92937d5a49f31c0a4bdd6edb2380220a8b"
         },
         {
           "bytes": 2606,
@@ -1290,9 +1305,9 @@
           "sha256": "9bc780cba91ac84404f15295ed901e6db68eba7c534ea851767178e9997c6579"
         },
         {
-          "bytes": 9948,
+          "bytes": 10391,
           "path": "src/egg_n_bacon_housing/components/metrics.py",
-          "sha256": "6071b749c13996ec771b8ebf0977695315fff1c5fc1350e1641f05e54c1b0237"
+          "sha256": "f69626c43dd5db503e5f0c4a6056742d0a866f3c613073c6e0abc5c99e73cc65"
         },
         {
           "bytes": 10193,
@@ -1300,9 +1315,9 @@
           "sha256": "4fbbce5092bf99f87d41ab562b460f964160101c2d7efacfbf56e814e206a514"
         },
         {
-          "bytes": 12512,
+          "bytes": 13204,
           "path": "src/egg_n_bacon_housing/pipeline.py",
-          "sha256": "d2c899034af0ccb85b74fe3edd3ac703dad016e84b4396759cfd2685f5fb746e"
+          "sha256": "6750e97b9ee339ea539aa9ba8741d08159189315732e3ecafd5ae3a844e65c17"
         },
         {
           "bytes": 263,
@@ -1330,9 +1345,9 @@
           "sha256": "ed29dbc69c4a10d2bed9e7142f935f9d9f6890623b08e298c38585e3ad7bd873"
         },
         {
-          "bytes": 20273,
+          "bytes": 30469,
           "path": "src/egg_n_bacon_housing/utils/bronze.py",
-          "sha256": "3a3df85e42bf404cd421e51df99c71ac0116dda0f245fa4e8f1b61b4dbf5fb0e"
+          "sha256": "bc326d702fbc6c78cc8a1a53730a16b46618963245a8d7e67f93d3a32d296a5c"
         },
         {
           "bytes": 11526,
@@ -1350,9 +1365,9 @@
           "sha256": "55dc919dff2dd2475bc5ec163ec26872ccd60c8d1d9c4750d78dc683f853756b"
         },
         {
-          "bytes": 4488,
+          "bytes": 4939,
           "path": "src/egg_n_bacon_housing/utils/data_loader.py",
-          "sha256": "62d4ebf0b46ae56d794de55e28b64b03f4341b4f10058a758d928245eab78667"
+          "sha256": "0f3376fc8558658d151b21e654589c12646f38e849050ed07682bc15316359fa"
         },
         {
           "bytes": 13904,
@@ -1405,6 +1420,11 @@
           "sha256": "a3845892bd7603f822ab3d467865979a454f7bf9a4203721303f3e8a8f3c95ba"
         },
         {
+          "bytes": 32284,
+          "path": "src/egg_n_bacon_housing/utils/publication_health.py",
+          "sha256": "60ddf3bc7a20c3ffad50983405827f91e68588910ebcb778ff525e1be6c80ff2"
+        },
+        {
           "bytes": 3013,
           "path": "src/egg_n_bacon_housing/utils/regional_mapping.py",
           "sha256": "6387c25c414b74cb0900cf6bbf071f63be65d0b7eecb3b499637f5772253d8da"
@@ -1420,22 +1440,22 @@
           "sha256": "9311b653640871a9c11fe7838aa5217c1a26ebcc1e4c06e1954eb90c2191204d"
         },
         {
-          "bytes": 3091,
+          "bytes": 3095,
           "path": "src/egg_n_bacon_housing/utils/time_index.py",
-          "sha256": "b2cd74549bcd7c1deaa309860967e6b2b6a4ddae9a296c1c2ea8eca87f7995df"
+          "sha256": "b0c77f373f376f36d636f9267d32c02febfd566496b175067243e2e59d51e3cb"
         },
         {
-          "bytes": 6100,
+          "bytes": 6290,
           "path": "src/egg_n_bacon_housing/utils/validation.py",
-          "sha256": "97da561b5fa6f3bcb021a933b205735b355723a5f52d46d29d7acc9afaae8b0d"
+          "sha256": "0e7d9576dc1af92084e4f9ccb15acdbc040f668a943fb988b428f649b4eedba4"
         },
         {
-          "bytes": 7850,
+          "bytes": 8006,
           "path": "src/egg_n_bacon_housing/utils/validation_gateway.py",
-          "sha256": "e56cb1b0fb61ce1dca93022a21c50ac29e6b9e4e3edea15e251b3141f5f7367a"
+          "sha256": "a5c9656ad426badea6f67a715ada6777f92caba7551f9afd4ddc69d28c419747"
         }
       ],
-      "scannedFilesManifestSha256": "e7f9284694ffe4676b107f6184b32ab5628e3a781400c7e417bf0f00f31146fb",
+      "scannedFilesManifestSha256": "89d9093065a0da53147e93e44016ba3178bef129514c019f6a29f733a993fa55",
       "suffixes": [
         ".md",
         ".py",

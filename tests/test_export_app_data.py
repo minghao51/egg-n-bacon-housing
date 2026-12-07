@@ -22,8 +22,11 @@ def _load_exporter():
     spec = importlib.util.spec_from_file_location(
         "export_app_data", _SCRIPTS / "export_app_data.py"
     )
-    mod = importlib.util.module_from_spec(spec)
+    # Narrow before use: `spec_from_file_location` is Optional, and a missing
+    # spec loader must fail here rather than inside `module_from_spec`.
+    assert spec is not None
     assert spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 
@@ -53,6 +56,9 @@ class TestDropIncompleteTrailingMonth:
 
     def test_today_defaults_to_real_clock(self, export_mod):
         current = pd.Period(datetime.now(UTC).date(), freq="M")
+        # A period built from a real date is never NaT; narrowing the stub's
+        # over-broad `Period | NaTType` return keeps the arithmetic below typed.
+        assert isinstance(current, pd.Period)
         df = pd.DataFrame({"month": [str(current - 2), str(current - 1), str(current)]})
         result = export_mod.drop_incomplete_trailing_month(df, "month")
         assert list(result["month"]) == [str(current - 2), str(current - 1)]
