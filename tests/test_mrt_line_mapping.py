@@ -24,23 +24,28 @@ def _fallback_warnings(caplog):
 
 class TestFallbackStationLinesWarning:
     def test_fallback_warning_fires_once_per_process(self, tmp_path, caplog):
-        from egg_n_bacon_housing.utils.mrt_line_mapping import (
-            MrtReferenceRepository,
-            _build_fallback_station_lines,
-        )
+        from egg_n_bacon_housing.utils.mrt_line_mapping import MrtReferenceRepository
 
         with caplog.at_level(logging.WARNING, logger=_MAPPING_LOGGER):
             repo_a = MrtReferenceRepository(tmp_path)  # no mrt_stations.json in tmp_path
-            assert "TOA PAYOH" in repo_a.station_lines_mapping()
+            mapping_a = repo_a.station_lines_mapping()
             repo_b = MrtReferenceRepository(tmp_path)
-            assert repo_b.station_lines_mapping()  # second repository, same process
+            mapping_b = repo_b.station_lines_mapping()
 
+        # Returnable surface: the hardcoded NSL/EWL fallback is what both
+        # repositories publish (the guard only suppresses the warning).
+        assert "TOA PAYOH" in mapping_a
+        assert mapping_b == mapping_a
+
+        # The once-per-process guard has no returnable surface — the guard's
+        # entire behaviour is the warning, so it stays a log assertion.
         warnings = _fallback_warnings(caplog)
         assert len(warnings) == 1
         message = warnings[0].getMessage()
         assert "fallback" in message
-        # covers only the hardcoded NSL/EWL stations while mrt_lines() knows 9
-        assert str(len(_build_fallback_station_lines())) in message
+        # The station count named in the warning is the mapping actually returned.
+        assert f"covers only {len(mapping_a)}" in message
+        # ... while mrt_lines() knows 9 lines
         assert "9 lines" in message
         assert "interchange" in message
 

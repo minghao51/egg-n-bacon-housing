@@ -6,6 +6,7 @@ from datetime import datetime
 import pandas as pd
 import pytest
 from annotated_types import Ge, MinLen
+from pydantic import ValidationError
 
 from egg_n_bacon_housing.schemas.feature_models import HFeatureTransaction
 from egg_n_bacon_housing.schemas.platinum_models import HUnifiedRecord
@@ -200,12 +201,24 @@ class TestModelDerivedPrecheckConstraints:
         )
         assert vectorized_precheck(source, HUnifiedRecord, "unified_dataset") == []
 
-    def test_precheck_datetime_bound_enforced_at_model_level(self):
-        """The declared floor is a real pydantic constraint, not just prose."""
-        from pydantic import ValidationError
-
-        with pytest.raises(ValidationError):
-            HUnifiedRecord(**_row(transaction_date=pd.Timestamp("1989-12-31")))
+    @pytest.mark.parametrize(
+        ("overrides", "field"),
+        [
+            pytest.param(
+                {"transaction_date": pd.Timestamp("1989-12-31")},
+                "transaction_date",
+                id="transaction-date-below-floor",
+            ),
+            pytest.param({"price": -1.0}, "price", id="negative-price"),
+        ],
+    )
+    def test_declared_constraints_are_enforced_at_model_level(self, overrides, field):
+        """The declared floor / gt constraints are real pydantic constraints, not
+        just prose: the clean fixture with exactly one field poisoned is rejected
+        on that field."""
+        with pytest.raises(ValidationError) as excinfo:
+            HUnifiedRecord(**_row(**overrides))
+        assert field in str(excinfo.value)
 
 
 def test_empty_extracted_retains_source_schema_and_quarantine_columns():

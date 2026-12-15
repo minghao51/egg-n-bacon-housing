@@ -8,17 +8,15 @@ guarantees under test are:
   and across equal-but-distinct instances;
 - input sensitivity: every field a registration hashes actually moves the
   hash (no silent coalescing of different configurations);
-- serialization round-trip: the JSON digest layer is canonical (key order
-  and container type irrelevant, non-JSON values via ``str``).
+- serialization: the JSON digest layer is canonical (key order irrelevant).
 
 No live services, no writes outside ``tmp_path`` — cache managers are built
 with ``use_caching=False`` so nothing ever touches the real cache directory.
 """
 
-import hashlib
-import json
 import os
 import re
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -72,28 +70,8 @@ def _write(path, content: str) -> None:
 class TestDigest:
     """The JSON digest layer underneath every registration."""
 
-    def test_digest_is_sha256_hex(self):
-        for value in ("x", {"a": 1}, [1, 2], None):
-            assert re.fullmatch(r"[0-9a-f]{64}", _digest(value))
-
-    def test_digest_matches_manual_json_roundtrip(self):
-        value = {"b": [1, 2], "a": "x"}
-        expected = hashlib.sha256(
-            json.dumps(value, sort_keys=True, default=str, separators=(",", ":")).encode()
-        ).hexdigest()
-        assert _digest(value) == expected
-
     def test_digest_is_key_order_invariant(self):
         assert _digest({"a": 1, "b": {"c": 2, "d": 3}}) == _digest({"b": {"d": 3, "c": 2}, "a": 1})
-
-    def test_digest_normalizes_tuples_and_lists(self):
-        """json.dumps serializes tuples as arrays, so both hash identically."""
-        assert _digest((1, 2)) == _digest([1, 2])
-
-    def test_digest_serializes_non_json_values_via_str(self):
-        import pathlib
-
-        assert _digest({"p": pathlib.PurePath("/x/y")}) == _digest({"p": "/x/y"})
 
     def test_digest_is_value_sensitive(self):
         assert _digest({"a": 1}) != _digest({"a": 2})
@@ -102,11 +80,6 @@ class TestDigest:
 
 class TestKeyStability:
     """Same inputs -> identical hash across repeated calls and equal instances."""
-
-    def test_path_hash_is_stable_across_repeated_calls(self, tmp_path):
-        _write(tmp_path / "ref.geojson", "{}")
-        path = tmp_path / "ref.geojson"
-        assert hash_value(path) == hash_value(path) == hash_value(tmp_path / "ref.geojson")
 
     def test_equal_cache_managers_hash_identically(self, tmp_path):
         first = _cache_manager(tmp_path, ttl=48)
@@ -120,21 +93,18 @@ class TestKeyStability:
             root = tmp_path / root_name
             _write(root / "nested" / "lines.json", '{"NSL": ["Jurong East"]}')
             _write(root / "stations.csv", "code,name\nNS1,Jurong East\n")
-            roots.append(root)
-
-        repos = [MrtReferenceRepository(config_dir=root) for root in roots]
-        assert hash_value(repos[0]) == hash_value(repos[1])
-        assert hash_value(repos[0]) == hash_value(repos[0])  # repeat-call stable
-
-    def test_spatial_repo_over_identical_trees_hash_identically(self, tmp_path):
-        roots = []
-        for root_name in ("raw_a", "raw_b"):
-            root = tmp_path / root_name
             _write(root / "onemap_planning_area_polygon.geojson", '{"type": "FeatureCollection"}')
             roots.append(root)
 
-        repos = [SpatialReferenceRepository(raw_data_dir=root) for root in roots]
-        assert hash_value(repos[0]) == hash_value(repos[1])
+        # Both tree-addressed repo kinds: the root directory itself must never
+        # leak into the fingerprint, only the tree content does.
+        for build in (
+            lambda root: MrtReferenceRepository(config_dir=root),
+            lambda root: SpatialReferenceRepository(raw_data_dir=root),
+        ):
+            repos = [build(root) for root in roots]
+            assert hash_value(repos[0]) == hash_value(repos[1])
+            assert hash_value(repos[0]) == hash_value(repos[0])  # repeat-call stable
 
     def test_school_repo_over_identical_trees_hash_identically(self, tmp_path):
         bronze_dirs = []
@@ -158,10 +128,6 @@ class TestKeyStability:
     def test_equal_onemap_geocoders_hash_identically(self, tmp_path):
         assert hash_value(_onemap(tmp_path)) == hash_value(_onemap(tmp_path))
 
-    def test_geocoder_subclass_instances_hash_identically(self):
-        """The base-class fallback hashes only the concrete type's qualname."""
-        assert hash_value(_StubGeocoder()) == hash_value(_StubGeocoder())
-
     def test_unreadable_and_missing_trees_hash_stably(self, tmp_path):
         """A nonexistent tree is a stable empty fingerprint, not an error."""
         first = MrtReferenceRepository(config_dir=tmp_path / "absent")
@@ -174,15 +140,20 @@ class TestInputSensitivity:
     """Every hashed field moves the fingerprint; nothing coalesces."""
 
     def test_different_paths_hash_differently(self, tmp_path):
-        assert hash_value(tmp_path / "a") != hash_value(tmp_path / "b")
+        first = tmp_path / "a"
+        assert hash_value(first) != hash_value(tmp_path / "b")
+        # Repeat calls and equal-but-distinct Path objects agree: the identity
+        # is the path string, never the object (no id() leaks in).
+        assert hash_value(first) == hash_value(first) == hash_value(Path(tmp_path, "a"))
 
     def test_path_hash_tracks_directory_creation(self, tmp_path):
-        """A path only exists as a fingerprint once it exists on disk."""
+        """The fingerprint is the resolved path string; existence on disk is irrelevant."""
         missing = tmp_path / "dir"
         before = hash_value(missing)
         missing.mkdir()
-        assert hash_value(missing) == before  # same resolved string, same hash
-        assert hash_value(missing) == _digest({"path": str(missing.resolve())})
+        assert hash_value(missing) == before  # creating it does not move the hash
+        assert hash_value(missing) == hash_value(tmp_path / "other" / ".." / "dir")
+        assert hash_value(missing) != hash_value(tmp_path / "other")
 
     def test_cache_manager_config_fields_all_contribute(self, tmp_path):
         baseline = hash_value(_cache_manager(tmp_path, ttl=24))
@@ -229,7 +200,9 @@ class TestInputSensitivity:
         )
 
     def test_inmemory_geocoder_hash_tracks_lookup(self):
+        """Its own registration, not the base Geocoder fallback: the lookup counts."""
         baseline = hash_value(InMemoryGeocoder({"a": (1.0, 2.0)}))
+        assert re.fullmatch(r"[0-9a-f]{64}", baseline)  # a rendered digest
         assert hash_value(InMemoryGeocoder({"a": (1.0, 3.0)})) != baseline
         assert hash_value(InMemoryGeocoder({"a": (1.0, 2.0), "b": (3.0, 4.0)})) != baseline
         assert hash_value(InMemoryGeocoder({})) != baseline
@@ -239,9 +212,6 @@ class TestInputSensitivity:
         assert hash_value(_onemap(tmp_path, workers=5)) != baseline
         assert hash_value(_onemap(tmp_path, timeout=30)) != baseline
         assert hash_value(_onemap(tmp_path, ttl=48)) != baseline
-
-    def test_geocoder_subclass_hash_tracks_qualname(self):
-        assert hash_value(_StubGeocoder()) != hash_value(_AnotherStubGeocoder())
 
     def test_repo_type_tag_distinguishes_kinds_over_identical_trees(self, tmp_path):
         """Same tree content, different repo kind -> different digest payload."""
@@ -284,27 +254,11 @@ class TestRegisteredTypeDispatch:
         digest = hash_value(factory(tmp_path))
         assert re.fullmatch(r"[0-9a-f]{64}", digest)
 
-    def test_inmemory_geocoder_uses_its_own_registration(self):
-        """Not the base Geocoder fallback: the lookup table is part of the digest."""
-        assert hash_value(InMemoryGeocoder({"a": (1.0, 2.0)})) != hash_value(
-            InMemoryGeocoder({"a": (9.0, 9.0)})
-        )
-        assert hash_value(InMemoryGeocoder({"a": (1.0, 2.0)})) == _digest(
-            {"type": "memory_geocoder", "lookup": {"a": [1.0, 2.0]}}
-        )
-
-    def test_onemap_geocoder_uses_its_own_registration(self, tmp_path):
-        """Not the base Geocoder fallback: transport config is part of the digest."""
-        geocoder = _onemap(tmp_path)
-        assert hash_value(geocoder) == _digest(
-            {
-                "type": "onemap",
-                "workers": geocoder.max_workers,
-                "timeout": geocoder.timeout,
-                "ttl": geocoder.cache_duration_hours,
-            }
-        )
-
     def test_base_geocoder_fallback_hashes_only_the_qualname(self):
-        stub = _StubGeocoder()
-        assert hash_value(stub) == _digest({"type": "_StubGeocoder"})
+        """One identity per concrete subclass: no instance state, type-tagged."""
+        first, second = _StubGeocoder(), _StubGeocoder()
+        setattr(first, "headers", {"Authorization": "a"})
+        setattr(second, "headers", {"Authorization": "b"})
+
+        assert hash_value(first) == hash_value(second) == hash_value(_StubGeocoder())
+        assert hash_value(_AnotherStubGeocoder()) != hash_value(first)

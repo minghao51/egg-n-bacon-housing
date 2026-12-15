@@ -132,5 +132,12 @@ def test_invalid_manifest_exits(tmp_path: Path, verifier_module, monkeypatch, pa
 
 
 def test_default_manifest_points_at_preserved_edition(verifier_module) -> None:
-    assert verifier_module.DEFAULT_MANIFEST.is_file()
-    assert verifier_module.DEFAULT_MANIFEST.parent.name == "2026-11-12"
+    result = verifier_module.verify(
+        verifier_module.DEFAULT_MANIFEST, check_sources=False, check_assets=False
+    )
+
+    # The shipped default must load and its preserved copies must still match: a
+    # path pointing at nothing would raise here instead of crashing the tool later.
+    assert result.problems == []
+    assert result.edition == "legacy-2026-11-12"
+    assert result.checked["frozen"] >= 1

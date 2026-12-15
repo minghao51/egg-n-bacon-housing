@@ -9,6 +9,7 @@ bronze freshness, JSON mode, read-only behavior, and exit codes.
 
 import importlib.util
 import json
+import re
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -173,10 +174,10 @@ class TestDeltas:
         assert delta["collapse_to_zero"] is True
         assert "collapser [L_silver]" in report["flags"]["collapsed_datasets"]
 
-    def test_stable_delta_is_zero(self, report: dict[str, Any]) -> None:
-        delta = _find(report["deltas"], dataset="stable")
-        assert delta["row_delta"] == 0
-        assert delta["collapse_to_zero"] is False
+        # A zero delta is not a collapse: the flag must not fire on a stable dataset.
+        stable = _find(report["deltas"], dataset="stable")
+        assert stable["row_delta"] == 0
+        assert stable["collapse_to_zero"] is False
 
 
 class TestQuarantine:
@@ -482,18 +483,17 @@ class TestPublicationHealthSignals:
     ):
         health = _health(health_tree, report_module)
 
-        assert health["observation"] == {
-            "measured": True,
-            "cutoff_month": "2026-10",
-            "cutoff_source": "declared",
-            "start_month": "1990-01",
-            "complete_year": 2025,
-            "per_release": [
-                {"kind": "legacy", "cutoff_month": "2026-10", "cutoff_source": "declared"},
-                {"kind": "v2", "cutoff_month": "2026-10", "cutoff_source": "declared"},
-            ],
-            "reason": None,
-        }
+        observation = health["observation"]
+        assert observation["measured"] is True
+        assert observation["cutoff_month"] == "2026-10"
+        assert observation["cutoff_source"] == "declared"
+        assert observation["start_month"] == "1990-01"
+        assert observation["complete_year"] == 2025
+        assert observation["reason"] is None
+        assert [r["kind"] for r in observation["per_release"]] == ["legacy", "v2"]
+        assert {r["cutoff_month"] for r in observation["per_release"]} == {"2026-10"}
+        assert {r["cutoff_source"] for r in observation["per_release"]} == {"declared"}
+
         generations = {g["kind"]: g for g in health["generation"]["generations"]}
         assert generations["legacy"]["generation"] == "legacy-generation"
         assert generations["v2"]["generation"] == "v2-generation"
@@ -812,8 +812,9 @@ class TestPublicationHealthCli:
         out = capsys.readouterr().out
         assert "Publication health" in out
         assert "not-evaluated (mode report-only" in out
-        assert "join coverage    : unknown" in out
-        assert "needs approval:" in out
+        # Match the label and its value, not the column padding between them.
+        assert re.search(r"join coverage\s*:\s*unknown", out)
+        assert re.search(r"needs approval\s*:", out)
 
     def test_invalid_now_is_a_usage_error(self, report_module):
         with pytest.raises(SystemExit) as excinfo:

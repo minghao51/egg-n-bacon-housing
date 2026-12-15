@@ -6,9 +6,12 @@ an explicitly constructed approved policy does block on stale/unknown evidence
 without changing the default behavior.
 """
 
+import json
+
 import pytest
 
 from egg_n_bacon_housing.utils.publication_health import (
+    APPROVED_SOURCE_LIMITS,
     MODE_REPORT_ONLY,
     STATE_FRESH,
     STATE_STALE,
@@ -17,6 +20,7 @@ from egg_n_bacon_housing.utils.publication_health import (
     VERDICT_BLOCK,
     VERDICT_NOT_EVALUATED,
     VERDICT_PASS,
+    VERDICT_PASS_WITH_OVERRIDES,
     CandidateRelease,
     PublicationPolicy,
     SourceHealth,
@@ -52,6 +56,10 @@ class TestShippedPolicy:
         assert policy.freshness_limit_days == {}
         assert policy.unknown_age_blocks is None
         assert policy.overrides == {}
+        # Report-only default keeps working with every decision unset.
+        assert policy.static_exceptions_acknowledged is False
+        assert policy.override_authority is None
+        assert policy.candidate_designation is None
 
     def test_report_only_never_claims_eligibility(self):
         verdict = evaluate_publication(
@@ -65,6 +73,17 @@ class TestShippedPolicy:
         assert verdict.verdict == VERDICT_NOT_EVALUATED
         assert verdict.verdict not in (VERDICT_PASS, VERDICT_BLOCK)
         assert verdict.blockers == ()
+
+        # Even with every approved required source fresh and a valid candidate,
+        # the unapproved default still evaluates nothing.
+        with_all_required = evaluate_publication(
+            unapproved_policy(),
+            sources=[_source(limit.source, STATE_FRESH, 1.0) for limit in APPROVED_SOURCE_LIMITS],
+            candidate=CandidateRelease(kind="v2", generation="abc", cutoff_month="2026-10"),
+        )
+        assert with_all_required.mode == MODE_REPORT_ONLY
+        assert with_all_required.verdict == VERDICT_NOT_EVALUATED
+        assert set(with_all_required.missing_prerequisites) == set(UNAPPROVED_DECISIONS)
 
     def test_open_decisions_are_listed_as_missing_prerequisites(self):
         verdict = evaluate_publication(unapproved_policy(), sources=[], candidate=None)
@@ -82,9 +101,14 @@ class TestShippedPolicy:
             candidate=None,
         )
 
-        assert any("raw_hdb_resale" in o and "unknown" in o for o in verdict.observations)
-        assert any("raw_condo_transactions" in o and "40.0 day" in o for o in verdict.observations)
-        assert any("no release metadata" in gap for gap in verdict.observations)
+        assert verdict.observations == (
+            "source raw_hdb_resale: age unknown (future-fetched-at)",
+            "source raw_condo_transactions: 40.0 day(s) old",
+            "publication candidate: no release metadata found",
+        )
+        # Neither signal is dropped from the structured report either: requiredness
+        # is undeclared for both, so neither can be read as "fresh enough".
+        assert verdict.undeclared_sources == ("raw_condo_transactions", "raw_hdb_resale")
 
 
 class TestApprovedPolicyValidation:
@@ -178,15 +202,20 @@ class TestApprovedPolicyValidation:
             overrides={"refresh-skip": "test-owner 2026-12-04 — fixture override"},
         )
 
-        assert policy.approved is True
+        # Acceptance is only meaningful if the policy actually enforces: a fresh
+        # required source passes and the declared override name is usable.
+        verdict = evaluate_publication(
+            policy,
+            sources=[_source("raw_hdb_resale", STATE_FRESH, 1.0)],
+            candidate=CandidateRelease(kind="v2", generation="abc", cutoff_month="2026-10"),
+            overrides_used=("refresh-skip",),
+        )
 
-    def test_unapproved_policy_still_needs_no_decisions(self):
-        """Report-only default keeps working with every decision unset."""
-        policy = PublicationPolicy()
-
-        assert policy.static_exceptions_acknowledged is False
-        assert policy.override_authority is None
-        assert policy.candidate_designation is None
+        assert verdict.verdict == VERDICT_PASS_WITH_OVERRIDES
+        assert verdict.used_overrides == ("refresh-skip",)
+        assert verdict.override_attribution == (
+            "refresh-skip: test-owner 2026-12-04 — fixture override",
+        )
 
 
 class TestApprovedEvaluation:
@@ -274,11 +303,29 @@ class TestApprovedEvaluation:
 
 class TestVerdictSerialisation:
     def test_as_dict_is_json_safe(self):
-        verdict = evaluate_publication(unapproved_policy(), sources=[], candidate=None)
+        verdict = evaluate_publication(
+            unapproved_policy(),
+            sources=[_source("raw_hdb_resale", STATE_UNKNOWN, None, "future-fetched-at")],
+            candidate=None,
+        )
 
         payload = verdict.as_dict()
 
+        # Every collection field must reach a downstream json.dump as a list, not
+        # as the tuple the verdict carries.
+        for key in (
+            "reasons",
+            "blockers",
+            "observations",
+            "missing_prerequisites",
+            "undeclared_sources",
+            "waived",
+            "used_overrides",
+            "override_attribution",
+        ):
+            assert isinstance(payload[key], list), key
+        assert payload["observations"] == list(verdict.observations)
+        assert payload["missing_prerequisites"] == list(UNAPPROVED_DECISIONS)
+        assert json.loads(json.dumps(payload)) == payload
         assert payload["mode"] == MODE_REPORT_ONLY
         assert payload["verdict"] == VERDICT_NOT_EVALUATED
-        assert isinstance(payload["missing_prerequisites"], list)
-        assert isinstance(payload["observations"], list)

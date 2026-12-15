@@ -73,8 +73,11 @@ def test_dataframe_and_scalar_serialization(tmp_path):
 
 def test_legacy_pickle_files_are_never_read(tmp_path):
     manager = CacheManager(tmp_path)
-    key = manager._get_cache_key("legacy")
-    (tmp_path / f"{key}.pkl").write_bytes(b"legacy")
+    manager.set("legacy", {"legacy": True})
+    (entry,) = tmp_path.glob("*.json")
+    # A legacy pickle sitting at the live entry's key path must never be read
+    # back, so the key is a miss and produce() runs.
+    entry.rename(entry.with_suffix(".pkl"))
     result = cached_call("legacy", lambda: {"fresh": True}, cache_manager=manager)
     assert result == {"fresh": True}
 
@@ -121,20 +124,26 @@ def test_is_expired_survives_file_vanishing_between_probe_and_stat(tmp_path, mon
     assert manager._is_expired(vanished, duration_hours=24) is True
 
 
-def test_concurrent_writers_of_same_key_do_not_collide(tmp_path, caplog):
+def test_concurrent_writers_of_same_key_do_not_collide(tmp_path):
     """Parallel ``set()`` calls on one key must all succeed without warnings."""
-    import logging as _logging
-
     manager = CacheManager(tmp_path)
     frame = pd.DataFrame({"x": range(10)})
-    with caplog.at_level(_logging.WARNING, logger="egg_n_bacon_housing.utils.cache"):
-        threads = [threading.Thread(target=manager.set, args=("shared", frame)) for _ in range(8)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
+    errors: list[BaseException] = []
 
-    assert not [record for record in caplog.records if record.levelname == "WARNING"]
+    def write() -> None:
+        try:
+            manager.set("shared", frame)
+        except BaseException as exc:
+            # Collected, not swallowed: asserted empty below.
+            errors.append(exc)
+
+    threads = [threading.Thread(target=write) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
     assert not list(tmp_path.glob("*.tmp"))
     assert len(pd.read_parquet(next(tmp_path.glob("*.parquet")))) == 10
 

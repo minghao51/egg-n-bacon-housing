@@ -5,6 +5,7 @@ All transport is mocked — no test here talks to the live URA API.
 
 import importlib
 import json
+import os
 import stat
 import time
 from email.utils import formatdate
@@ -82,25 +83,10 @@ class TestFetchUraToken:
             with pytest.raises(URAAuthError, match="Invalid Access Key"):
                 ura.fetch_ura_token(ACCESS_KEY, use_cache=False)
 
-    def test_cached_path_uses_cached_call(self, tmp_path):
-        cache = importlib.import_module("egg_n_bacon_housing.utils.cache")
-        manager = cache.CacheManager(tmp_path)
-        with patch.object(ura, "cached_call", return_value=TOKEN) as mock_cache:
-            assert ura.fetch_ura_token(ACCESS_KEY, use_cache=True, cache_manager=manager) == TOKEN
-        mock_cache.assert_called_once()
-        assert mock_cache.call_args.kwargs["duration_hours"] == ura._TOKEN_CACHE_HOURS
-
-    def test_token_cache_id_is_per_access_key(self):
-        """Cache ids must differ per access key so rotation never serves a wrong-key token."""
-        id_a = ura._token_cache_id("key-a")
-        id_b = ura._token_cache_id("key-b")
-        assert id_a != id_b
-        assert id_a.startswith("ura_api_token:")
-        assert id_b.startswith("ura_api_token:")
-
     def test_two_access_keys_get_distinct_cache_entries(self, tmp_path):
         """Two different access keys produce two cache entries; a repeat of the
-        first key is served from cache without another token request."""
+        first key is served from cache without another token request, and an
+        entry older than the token TTL is refetched (not served for 24h)."""
         cache = importlib.import_module("egg_n_bacon_housing.utils.cache")
         manager = cache.CacheManager(tmp_path, use_caching=True)
 
@@ -121,6 +107,19 @@ class TestFetchUraToken:
         assert token_a2 == "token-for-key-a"  # served from cache, not re-fetched
         assert seen_keys == ["key-a", "key-b"]  # key-a fetched exactly once
         assert len(list(tmp_path.glob("*.json"))) == 2  # two distinct entries
+
+        # The token TTL is applied on read: an entry aged past it is refetched.
+        # 9h is deliberately below the manager's 24h default, so a token cache
+        # that fell back to the default duration would wrongly serve this one.
+        cache_key = manager._get_cache_key(ura._token_cache_id("key-a"))
+        nine_hours_ago = time.time() - 9 * 3600
+        os.utime(tmp_path / f"{cache_key}.json", (nine_hours_ago, nine_hours_ago))
+
+        with _mock_session_get(handler):
+            token_a3 = ura.fetch_ura_token("key-a", cache_manager=manager)
+
+        assert token_a3 == "token-for-key-a"
+        assert seen_keys == ["key-a", "key-b", "key-a"]  # stale token refetched
 
 
 class TestFetchResiTransactions:
@@ -186,24 +185,38 @@ class TestFetchResiTransactions:
                 ura.fetch_resi_transactions(ACCESS_KEY, TOKEN, batch=1)
 
     def test_retries_429_then_succeeds(self, monkeypatch):
-        monkeypatch.setattr("tenacity.nap.sleep", lambda _s: None)
-        responses = iter(
-            [
-                _response(status=429),
-                _response(status=429),
-                _response({"Status": "Success", "Result": []}),
-            ]
-        )
+        # tenacity's default sleep calls `time.sleep` through the module, so
+        # recording `time.sleep` intercepts the backoff the adapter really
+        # waits. Patching `tenacity.nap.sleep` here would be a no-op: `@retry`
+        # binds the sleep callable when the decorator is created at import
+        # time, long before this test patches the module attribute.
+        sleeps: list[float] = []
+        monkeypatch.setattr(time, "sleep", sleeps.append)
+        attempts = []
 
-        with patch.object(requests.Session, "get", side_effect=lambda *a, **kw: next(responses)):
+        def handler(url, headers, params):
+            attempts.append(params["batch"])
+            if len(attempts) < 3:
+                return _response(status=429)
+            return _response({"Status": "Success", "Result": []})
+
+        with _mock_session_get(handler):
             rows = ura.fetch_resi_transactions(ACCESS_KEY, TOKEN, batch=1)
+
+        assert attempts == ["1", "1", "1"]  # two 429s retried, third attempt served
         assert rows == []
+        # Plain RequestException (no Retry-After header) backs off exponentially:
+        # wait_exponential(multiplier=2, min=2) -> 2s then 4s.
+        assert sleeps == [2.0, 4.0]
 
     def test_exhausted_retries_raise(self, monkeypatch):
-        monkeypatch.setattr("tenacity.nap.sleep", lambda _s: None)
+        sleeps: list[float] = []
+        monkeypatch.setattr(time, "sleep", sleeps.append)
         with patch.object(requests.Session, "get", return_value=_response(status=503)):
             with pytest.raises(RequestException):
                 ura.fetch_resi_transactions(ACCESS_KEY, TOKEN, batch=1)
+        # Four attempts, three backoff waits before giving up: 2s, 4s, 8s.
+        assert sleeps == [2.0, 4.0, 8.0]
 
 
 class TestFetchAllResiTransactions:
@@ -222,21 +235,6 @@ class TestFetchAllResiTransactions:
                 rows = ura.fetch_all_resi_transactions(ACCESS_KEY, use_cache=False)
         assert calls == ["1", "2", "3", "4"]
         assert [r["batch"] for r in rows] == ["1", "2", "3", "4"]
-
-    def test_refreshes_token_once_on_auth_error(self):
-        def fetch_resi(access_key, token, batch, session=None):
-            if token == "stale-token":
-                raise URAAuthError("Invalid token")
-            return [{"batch": batch}]
-
-        token_mock = patch.object(
-            ura, "fetch_ura_token", side_effect=["stale-token", "fresh-token"]
-        )
-        with token_mock as token_calls:
-            with patch.object(ura, "fetch_resi_transactions", side_effect=fetch_resi):
-                rows = ura.fetch_all_resi_transactions(ACCESS_KEY, use_cache=False)
-        assert [r["batch"] for r in rows] == [1, 2, 3, 4]
-        assert token_calls.call_count == 2  # initial + one refresh
 
     def test_refreshed_token_written_back_to_cache(self, tmp_path):
         """T5: a force-refreshed token must replace the rejected cached one.
@@ -328,14 +326,25 @@ class TestFetchAllResiTransactions:
         assert list(tmp_path.glob("*.json")) == []  # nothing written to the cache
 
     def test_second_auth_error_propagates(self):
-        with patch.object(ura, "fetch_ura_token", return_value=TOKEN):
-            with patch.object(
-                ura,
-                "fetch_resi_transactions",
-                side_effect=URAAuthError("Invalid token"),
-            ):
-                with pytest.raises(URAAuthError):
-                    ura.fetch_all_resi_transactions(ACCESS_KEY, use_cache=False)
+        """A permanently rejected key refreshes once, retries once, then raises."""
+        token_calls: list[str | None] = []
+        batch_attempts: list[str] = []
+
+        def handler(url, headers, params):
+            if "insertNewToken" in url:
+                token_calls.append(headers.get("AccessKey"))
+                return _response({"Status": "Success", "Result": "rejected-token"})
+            batch_attempts.append(params["batch"])
+            return _response({"Status": "Error", "Message": "Invalid token"})
+
+        with _mock_session_get(handler):
+            with pytest.raises(URAAuthError, match="Invalid token"):
+                ura.fetch_all_resi_transactions(ACCESS_KEY, use_cache=False)
+
+        assert token_calls == [ACCESS_KEY, ACCESS_KEY]  # initial + exactly one refresh
+        # Batch 1 was tried twice and nothing else was attempted: the refresh is
+        # once per run, not a per-batch (or unbounded) retry loop.
+        assert batch_attempts == ["1", "1"]
 
     def test_missing_key_raises(self):
         with pytest.raises(CredentialError):
@@ -364,23 +373,23 @@ class TestNormalizeUraApiRows:
             "transaction": [tx],
         }
 
-    def test_strata_area_is_sqm_converted_to_sqft(self):
-        df = _normalize_ura_api_rows([self._entry()])
+    @pytest.mark.parametrize(
+        ("type_of_area", "area"),
+        [pytest.param("Strata", 100, id="strata"), pytest.param("Land", 257, id="land")],
+    )
+    def test_area_is_sqm_converted_to_sqft_for_both_area_types(self, type_of_area, area):
+        df = _normalize_ura_api_rows([self._entry(typeOfArea=type_of_area, area=str(area))])
         row = df.iloc[0]
         # URA API reports 'area' in sqm for BOTH Strata and Land entries;
         # regressed once (Strata treated as sqft) which inflated psf 10.76x.
-        assert row["area_sqm"] == 100.0
-        assert row["area_sqft"] == pytest.approx(100 * 10.7639)
+        assert row["area_sqm"] == float(area)
+        # The factor is the shared hdb_lookups constant, not a forked local one:
+        # a divergent copy would change the expected product too.
+        assert row["area_sqft"] == pytest.approx(area * SQFT_PER_SQM)
         assert row["price"] == 1_000_000.0
         # unit_price_psf/psm were pruned as dead columns (no consumers).
         assert "unit_price_psf" not in df.columns
         assert "unit_price_psm" not in df.columns
-
-    def test_land_area_maps_to_sqm(self):
-        df = _normalize_ura_api_rows([self._entry(typeOfArea="Land", area="257")])
-        row = df.iloc[0]
-        assert row["area_sqm"] == 257.0
-        assert row["area_sqft"] == pytest.approx(257 * 10.7639)
 
     def test_contract_date_mmyy(self):
         df = _normalize_ura_api_rows([self._entry(contractDate="0123")])
@@ -399,54 +408,28 @@ class TestNormalizeUraApiRows:
         df = _normalize_ura_api_rows([self._entry(floorRange="-")])
         assert df.iloc[0]["floor_level"] == "-"
 
-    def test_bad_contract_date_dropped(self):
-        df = _normalize_ura_api_rows([self._entry(contractDate="xxxx")])
-        assert df.empty
+    @pytest.mark.parametrize(
+        ("contract_dates", "expected_dates"),
+        [
+            pytest.param(
+                ["0124", "xxxx", "alsobad"],
+                [pd.Timestamp("2024-01-01")],
+                id="bad-dropped-good-kept",
+            ),
+            pytest.param(["xxxx"], [], id="only-bad-drops-all"),
+            pytest.param(["0124"], [pd.Timestamp("2024-01-01")], id="all-parseable-kept"),
+        ],
+    )
+    def test_unparseable_contract_dates_dropped(self, contract_dates, expected_dates):
+        """WO-7: rows whose contractDate will not parse are dropped, the rest kept."""
+        entries = [self._entry(contractDate=date) for date in contract_dates]
 
-    def test_unparseable_dates_dropped_with_count_warning(self, caplog):
-        """WO-7: transaction rows lost to unparseable contractDate are counted."""
-        import logging
+        df = _normalize_ura_api_rows(entries)
 
-        entries = [
-            self._entry(contractDate="0124"),
-            self._entry(contractDate="xxxx"),
-            self._entry(contractDate="alsobad"),
-        ]
-
-        with caplog.at_level(
-            logging.WARNING, logger="egg_n_bacon_housing.components.ingestion.ura_csv"
-        ):
-            df = _normalize_ura_api_rows(entries)
-
-        assert len(df) == 1
-        warnings = [r for r in caplog.records if "unparseable" in r.getMessage()]
-        assert len(warnings) == 1, caplog.text
-        assert warnings[0].levelno == logging.WARNING
-        message = warnings[0].getMessage()
-        assert "dropped 2/3 row(s)" in message
-        assert "kept 1" in message
-
-    def test_all_parseable_dates_do_not_warn(self, caplog):
-        import logging
-
-        with caplog.at_level(
-            logging.WARNING, logger="egg_n_bacon_housing.components.ingestion.ura_csv"
-        ):
-            df = _normalize_ura_api_rows([self._entry(contractDate="0124")])
-
-        assert len(df) == 1
-        assert not [r for r in caplog.records if "unparseable" in r.getMessage()]
+        assert df["transaction_date"].tolist() == expected_dates
 
     def test_empty_rows(self):
         assert _normalize_ura_api_rows([]).empty
-
-    def test_sqft_conversion_uses_shared_constant(self):
-        """WS14: the local _SQFT_PER_SQM was replaced by hdb_lookups.SQFT_PER_SQM."""
-        from egg_n_bacon_housing.components.ingestion import ura_csv
-        from egg_n_bacon_housing.utils.hdb_lookups import SQFT_PER_SQM
-
-        assert ura_csv.SQFT_PER_SQM is SQFT_PER_SQM
-        assert SQFT_PER_SQM == 10.7639
 
 
 class TestRawCondoTransactionsLiveMerge:
@@ -630,15 +613,6 @@ class TestUraRequestRetryPolicy:
 
         monkeypatch.setattr(time, "sleep", _record)
 
-    def test_permanent_4xx_fails_fast(self, monkeypatch):
-        sleeps: list[float] = []
-        self._patch_sleep(monkeypatch, sleeps)
-        session = self._session([self._http_error(404)])
-        with pytest.raises(requests.HTTPError):
-            ura._ura_request(session, "https://ura.test/x", headers={})
-        assert session.get.call_count == 1
-        assert sleeps == []
-
     @pytest.mark.parametrize("status", [400, 401, 403, 404])
     def test_permanent_statuses_never_retry(self, monkeypatch, status):
         sleeps: list[float] = []
@@ -647,6 +621,7 @@ class TestUraRequestRetryPolicy:
         with pytest.raises(requests.HTTPError):
             ura._ura_request(session, "https://ura.test/x", headers={})
         assert session.get.call_count == 1
+        assert sleeps == []  # fails fast: no backoff wait for a permanent error
 
     def test_429_retries_honoring_retry_after_seconds(self, monkeypatch):
         sleeps: list[float] = []

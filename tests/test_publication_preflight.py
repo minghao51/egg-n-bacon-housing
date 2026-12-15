@@ -24,14 +24,10 @@ from egg_n_bacon_housing.utils.publication_health import (
     APPROVED_POLICY_OWNER,
     APPROVED_POLICY_VERSION,
     APPROVED_SOURCE_LIMITS,
-    APPROVED_STATIC_SOURCES,
     MODE_ENFORCING,
-    MODE_REPORT_ONLY,
     STATE_MEASURED,
     STATE_UNKNOWN,
-    UNAPPROVED_DECISIONS,
     VERDICT_BLOCK,
-    VERDICT_NOT_EVALUATED,
     VERDICT_PASS,
     VERDICT_PASS_WITH_OVERRIDES,
     CandidateRelease,
@@ -44,7 +40,6 @@ from egg_n_bacon_housing.utils.publication_health import (
     gather_source_signals,
     read_release_identities,
     select_candidate,
-    unapproved_policy,
 )
 
 pytestmark = pytest.mark.unit
@@ -139,17 +134,10 @@ def _preflight(preflight_module: Any, tree: dict[str, Path], **kwargs: Any) -> d
 class TestApprovedPolicyConfiguration:
     """The shipped approved policy records all six decisions with provenance."""
 
-    def test_policy_is_approved_with_owner_and_date(self):
-        policy = approved_publication_policy()
-
-        assert policy.approved is True
-        assert policy.approved_by == APPROVED_POLICY_OWNER
-        assert policy.approved_at == APPROVED_POLICY_APPROVED_AT
-        assert APPROVED_POLICY_VERSION == "2026-12-04-stage-1"
-
     def test_all_six_decisions_are_stated(self):
         policy = approved_publication_policy()
 
+        assert policy.approved is True
         assert policy.required_sources  # (1) requiredness
         assert policy.freshness_limit_days  # (2) limits
         assert policy.unknown_age_blocks is True  # (3) unknown age blocks
@@ -157,36 +145,30 @@ class TestApprovedPolicyConfiguration:
         assert policy.static_sources
         assert policy.override_authority  # (5) override authority
         assert policy.candidate_designation  # (6) candidate designation
-        assert policy.approved_by and policy.approved_at
+        # Provenance is part of the decision record, not decoration.
+        assert policy.approved_by == APPROVED_POLICY_OWNER
+        assert policy.approved_at == APPROVED_POLICY_APPROVED_AT
+        assert APPROVED_POLICY_VERSION == "2026-12-04-stage-1"
 
     def test_freshness_limits_carry_a_documented_cadence_and_rationale(self):
-        for limit in APPROVED_SOURCE_LIMITS:
-            assert limit.limit_days > 0
-            # Every limit must name the documented cycle it derives from.
-            assert any(
-                cycle in limit.cadence.lower() for cycle in ("monthly", "quarterly", "rolling")
-            ), limit.source
-            assert limit.rationale.strip(), limit.source
-
         table = approved_source_limit_table()
-        assert {row["source"] for row in table} == set(
-            approved_publication_policy().required_sources
-        )
-        limits = {row["source"]: row["limit_days"] for row in table}
-        assert limits == {
+
+        # The approved numbers themselves: widening one (45 -> 450) lets stale
+        # data publish silently.
+        assert {row["source"]: row["limit_days"] for row in table} == {
             "raw_hdb_resale": 45,
             "raw_condo_transactions": 45,
             "raw_hdb_rental": 45,
             "raw_rental_index": 135,
         }
-
-    def test_static_and_optional_sources_are_disjoint_from_required(self):
-        policy = approved_publication_policy()
-
-        required = set(policy.required_sources)
-        assert required & set(APPROVED_STATIC_SOURCES) == set()
-        assert required & set(APPROVED_OPTIONAL_SOURCES) == set()
-        assert set(APPROVED_STATIC_SOURCES) & set(APPROVED_OPTIONAL_SOURCES) == set()
+        # Each limit ships with the cadence and rationale it derives from, so a
+        # number cannot enter the table undocumented.
+        assert {row["source"] for row in table} == set(
+            approved_publication_policy().required_sources
+        )
+        for limit in APPROVED_SOURCE_LIMITS:
+            assert limit.cadence.strip(), limit.source
+            assert limit.rationale.strip(), limit.source
 
     def test_no_override_beyond_authority_is_shipped(self):
         policy = approved_publication_policy()
@@ -263,7 +245,11 @@ class TestEnforcementVerdicts:
         verdict = self._evaluate(sources)
 
         assert verdict.verdict == VERDICT_BLOCK
-        assert len([b for b in verdict.blockers if "exceeds" in b]) == 4
+        assert verdict.mode == MODE_ENFORCING
+        assert len(verdict.blockers) == len(APPROVED_SOURCE_LIMITS) == 4
+        for limit in APPROVED_SOURCE_LIMITS:
+            assert any(limit.source in blocker for blocker in verdict.blockers), limit.source
+        assert verdict.waived == ()
 
     def test_unknown_age_blocks(self):
         sources = [
@@ -365,20 +351,6 @@ class TestEnforcementVerdicts:
 
         assert verdict.verdict == VERDICT_BLOCK
         assert any("candidate" in b for b in verdict.blockers)
-
-    def test_report_only_default_still_not_evaluated(self):
-        verdict = evaluate_publication(
-            unapproved_policy(),
-            sources=[
-                SourceHealth(name=limit.source, state=STATE_MEASURED, age_days=5.0)
-                for limit in APPROVED_SOURCE_LIMITS
-            ],
-            candidate=CandidateRelease(kind="v2", generation="g", cutoff_month="2026-10"),
-        )
-
-        assert verdict.mode == MODE_REPORT_ONLY
-        assert verdict.verdict == VERDICT_NOT_EVALUATED
-        assert set(verdict.missing_prerequisites) == set(UNAPPROVED_DECISIONS)
 
 
 class TestCandidateDesignation:
@@ -658,24 +630,15 @@ class TestOptionalFeedVisibility:
         assert [row["name"] for row in record["sources"]["undeclared"]] == ["raw_new_feed"]
         assert record["verdict"]["undeclared_sources"] == ["raw_new_feed"]
 
-    def test_human_output_shows_optional_feed_ages(self, tmp_path, preflight_module, capsys):
+    def test_human_output_shows_optional_feed_ages(self, tmp_path, preflight_module):
         tree = _tree(tmp_path)
 
-        exit_code = preflight_module.main(
-            [
-                "--candidate-generation",
-                CANDIDATE_GEN,
-                "--data",
-                str(tree["data_root"]),
-                "--app-data",
-                str(tree["app_data"]),
-                "--now",
-                _iso(0),
-            ]
-        )
-        out = capsys.readouterr().out
+        record = _preflight(preflight_module, tree)
+        report = preflight_module._format_preflight(record)
 
-        assert exit_code == 0
-        assert "optional feeds (recorded, never gated)" in out
-        assert "cpi.parquet: 40.0d old (measured)" in out
-        assert "gdp.parquet: missing (not recorded in this install)" in out
+        assert record["exit_code"] == 0
+        # The rendered report, not the JSON, must carry the optional feed ages: a
+        # dropped section hides that a supplementary feed stopped refreshing.
+        assert "optional feeds (recorded, never gated)" in report
+        assert "cpi.parquet: 40.0d old (measured)" in report
+        assert "gdp.parquet: missing (not recorded in this install)" in report

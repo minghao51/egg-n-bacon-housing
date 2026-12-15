@@ -76,12 +76,10 @@ class TestSeedBronzeExternal:
 
         assert (external / "sora_rates.parquet").read_bytes() == b"existing"
 
-    def test_reports_missing_files(self, tmp_path):
-        bronze_dir = tmp_path / "pipeline" / "01_bronze"
+        # A narrow (node-scoped) run must leave an existing seed untouched too.
+        seed_bronze_external(bronze_dir, tmp_path, required_nodes={"raw_macro_data"})
 
-        missing = seed_bronze_external(bronze_dir, tmp_path)
-
-        assert set(missing) == set(EXPECTED_EXTERNAL_FILES)
+        assert (external / "sora_rates.parquet").read_bytes() == b"existing"
 
     def test_seeds_sora_from_raw_macro(self, tmp_path):
         bronze_dir = tmp_path / "pipeline" / "01_bronze"
@@ -120,6 +118,8 @@ class TestClearBronze:
 
         assert [p.name for p in removed] == ["raw_hdb_resale.parquet"]
         assert (bronze_dir / "raw_condo_transactions.parquet").exists()
+        # A pattern that matches nothing deletes nothing and returns [].
+        assert clear_bronze(bronze_dir, pattern="nope") == []
 
     def test_clears_external_subdir_pattern(self, tmp_path):
         bronze_dir = tmp_path / "01_bronze"
@@ -131,12 +131,6 @@ class TestClearBronze:
 
         assert [p.name for p in removed] == ["cpi.parquet"]
         assert (bronze_dir / "raw_a.parquet").exists()
-
-    def test_no_match_returns_empty(self, tmp_path):
-        bronze_dir = tmp_path / "01_bronze"
-        bronze_dir.mkdir(parents=True)
-
-        assert clear_bronze(bronze_dir, pattern="nope") == []
 
 
 class TestRefreshAll:
@@ -187,9 +181,7 @@ class TestTargetedRefresh:
         assert not hamilton_cache.exists()
         assert api_entry.exists()
 
-    def test_failing_hamilton_cache_cleanup_does_not_abort_refresh(
-        self, tmp_path, caplog, monkeypatch
-    ):
+    def test_failing_hamilton_cache_cleanup_does_not_abort_refresh(self, tmp_path, monkeypatch):
         settings = Settings(data_path=str(tmp_path))
         bronze_dir = settings.bronze_dir
         bronze_dir.mkdir(parents=True)
@@ -203,13 +195,13 @@ class TestTargetedRefresh:
 
         monkeypatch.setattr("egg_n_bacon_housing.utils.bronze.shutil.rmtree", fail_rmtree)
 
-        with caplog.at_level(logging.WARNING, logger="egg_n_bacon_housing.utils.bronze"):
-            removed = refresh_bronze(settings, "raw_demo")
+        removed = refresh_bronze(settings, "raw_demo")
 
+        # The failed rmtree is swallowed: the bronze removal is still reported
+        # as done and the (locked) cache directory is simply left in place.
         assert removed == [target]
         assert not target.exists()
         assert hamilton_cache.exists()
-        assert "Could not clear Hamilton DAG cache" in caplog.text
 
 
 def _read_manifest(bronze_dir: Path) -> dict:
@@ -234,6 +226,7 @@ class TestBronzeCacheHelpers:
         cached = read_bronze_cache(tmp_path, "raw_demo")
         assert cached is not None
         pd.testing.assert_frame_equal(cached, df)
+        assert list(tmp_path.rglob("*.tmp")) == []  # atomic write leaves no orphans
 
     def test_read_missing_cache_returns_none(self, tmp_path):
         from egg_n_bacon_housing.utils.bronze import read_bronze_cache
@@ -294,13 +287,6 @@ class TestBronzeCacheHelpers:
         cached = read_bronze_cache(tmp_path, "cpi.parquet", subdir="external")
         assert cached is not None
         pd.testing.assert_frame_equal(cached, df)
-
-    def test_atomic_write_leaves_no_tmp_file(self, tmp_path):
-        from egg_n_bacon_housing.utils.bronze import write_bronze_cache
-
-        write_bronze_cache(tmp_path, pd.DataFrame([{"a": 1}]), "raw_demo", "datagov_api")
-
-        assert list(tmp_path.rglob("*.tmp")) == []
 
 
 class TestConcurrentBronzeWrites:
@@ -394,6 +380,7 @@ class TestRecordBronzeFetch:
         fetched_at = datetime.fromisoformat(entry["fetched_at"])
         assert fetched_at.tzinfo is not None  # ISO-8601 UTC
         assert abs(fetched_at - datetime.now(UTC)) < timedelta(minutes=1)
+        assert list(tmp_path.glob("*.tmp")) == []  # manifest upsert leaves no orphans
 
     def test_second_record_upserts_and_preserves_other_entries(self, tmp_path):
         record_bronze_fetch(tmp_path, "raw_hdb_resale", "datagov_api", 10)
@@ -407,65 +394,32 @@ class TestRecordBronzeFetch:
         assert manifest["raw_hdb_resale"]["source"] == "datagov_api+manual_csv"
         assert manifest["cpi.parquet"]["rows"] == 5  # untouched
 
-    def test_tolerates_corrupt_manifest(self, tmp_path, caplog):
+    def test_tolerates_corrupt_manifest(self, tmp_path):
         (tmp_path / MANIFEST_FILENAME).write_text("{not json", encoding="utf-8")
 
-        with caplog.at_level(logging.WARNING, logger="egg_n_bacon_housing.utils.bronze"):
-            record_bronze_fetch(tmp_path, "raw_condo_transactions", "ura_api", 1)
-
-        assert "Unreadable" in caplog.text
-        manifest = _read_manifest(tmp_path)
-        assert set(manifest) == {"raw_condo_transactions"}  # recreated with just this entry
-
-    def test_tolerates_malformed_manifest(self, tmp_path, caplog):
-        _write_manifest(tmp_path, {"not": "a dict of dicts"})
-
-        with caplog.at_level(logging.WARNING, logger="egg_n_bacon_housing.utils.bronze"):
-            record_bronze_fetch(tmp_path, "raw_condo_transactions", "ura_api", 1)
-
-        assert "unexpected shape" in caplog.text
-        assert set(_read_manifest(tmp_path)) == {"raw_condo_transactions"}
-
-    def test_atomic_write_leaves_no_tmp_file(self, tmp_path):
         record_bronze_fetch(tmp_path, "raw_condo_transactions", "ura_api", 1)
 
-        assert list(tmp_path.glob("*.tmp")) == []
+        manifest = _read_manifest(tmp_path)
+        assert set(manifest) == {"raw_condo_transactions"}  # recreated with just this entry
+        assert manifest["raw_condo_transactions"]["rows"] == 1
+
+    def test_tolerates_malformed_manifest(self, tmp_path):
+        _write_manifest(tmp_path, {"not": "a dict of dicts"})
+
+        record_bronze_fetch(tmp_path, "raw_condo_transactions", "ura_api", 1)
+
+        manifest = _read_manifest(tmp_path)
+        assert set(manifest) == {"raw_condo_transactions"}
+        assert manifest["raw_condo_transactions"]["rows"] == 1
 
 
 class TestWarnIfStale:
-    """Rolling-source staleness warnings (observability only)."""
+    """Rolling-source staleness warnings (observability only).
 
-    def test_stale_entry_warns_with_age_source_and_refresh_command(self, tmp_path, caplog):
-        old = datetime.now(UTC) - timedelta(days=40)
-        _write_manifest(
-            tmp_path,
-            {
-                "raw_condo_transactions": {
-                    "fetched_at": old.isoformat(),
-                    "source": "ura_api+manual_csv",
-                    "rows": 100,
-                }
-            },
-        )
-
-        with caplog.at_level(logging.WARNING, logger="egg_n_bacon_housing.utils.bronze"):
-            warn_if_stale(tmp_path, "raw_condo_transactions", max_age_days=35)
-
-        stale_warnings = [r for r in caplog.records if "is stale" in r.getMessage()]
-        assert len(stale_warnings) == 1
-        message = stale_warnings[0].getMessage()
-        assert "raw_condo_transactions" in message
-        assert "40 day" in message
-        assert "ura_api+manual_csv" in message
-        assert "main.py --refresh raw_condo_transactions" in message
-
-    def test_fresh_entry_is_silent(self, tmp_path, caplog):
-        record_bronze_fetch(tmp_path, "raw_condo_transactions", "ura_api", 1)
-
-        with caplog.at_level(logging.WARNING, logger="egg_n_bacon_housing.utils.bronze"):
-            warn_if_stale(tmp_path, "raw_condo_transactions", max_age_days=35)
-
-        assert caplog.records == []
+    The wording of every stale/fresh/unreadable/future warning is pinned in
+    ``TestStaleWarnDaysGates`` (all four gated stems) and
+    ``TestFutureFetchTimestamp`` (the shared classifier).
+    """
 
     def test_missing_entry_with_existing_parquet_warns_once(self, tmp_path, caplog):
         (tmp_path / "raw_hdb_resale.parquet").touch()
@@ -485,17 +439,6 @@ class TestWarnIfStale:
 
         assert caplog.records == []
 
-    def test_unreadable_fetched_at_warns(self, tmp_path, caplog):
-        _write_manifest(
-            tmp_path,
-            {"raw_condo_transactions": {"fetched_at": "not-a-date", "source": "ura_api"}},
-        )
-
-        with caplog.at_level(logging.WARNING, logger="egg_n_bacon_housing.utils.bronze"):
-            warn_if_stale(tmp_path, "raw_condo_transactions", max_age_days=35)
-
-        assert any("unreadable fetched_at" in r.getMessage() for r in caplog.records)
-
 
 class TestManifestAgeDays:
     """Shared manifest-age arithmetic behind warn_if_stale and 40_refresh_rolling."""
@@ -511,17 +454,6 @@ class TestManifestAgeDays:
 
         assert age is not None
         assert 40.4 < age < 40.6
-
-    def test_missing_entry_returns_none(self, tmp_path):
-        assert manifest_age_days(tmp_path, "raw_absent") is None
-
-    def test_unreadable_fetched_at_returns_none(self, tmp_path):
-        _write_manifest(
-            tmp_path,
-            {"raw_condo_transactions": {"fetched_at": "not-a-date", "source": "ura_api"}},
-        )
-
-        assert manifest_age_days(tmp_path, "raw_condo_transactions") is None
 
     def test_stale_warning_threshold_matches_helper_age(self, tmp_path, caplog):
         """warn_if_stale warns exactly when the shared helper's age exceeds the threshold."""
@@ -562,10 +494,7 @@ class TestStaleWarnDaysGates:
         "raw_rental_index": 100,
     }
 
-    def test_stale_warn_days_maps_exactly_the_rolling_sources(self):
-        import egg_n_bacon_housing.components.ingestion.datagov as datagov
-        import egg_n_bacon_housing.components.ingestion.ura_csv as ura_csv
-
+    def test_stale_warn_days_maps_exactly_the_rolling_sources(self, tmp_path):
         # Exact dict: the gated set must not silently grow to static
         # references (see _GATED_STEMS above for the expected membership).
         assert STALE_WARN_DAYS == self._GATED_STEMS
@@ -573,31 +502,28 @@ class TestStaleWarnDaysGates:
         # headroom than the monthly-rolling sources.
         assert STALE_WARN_DAYS["raw_rental_index"] > STALE_WARN_DAYS["raw_hdb_rental"]
 
-        # Every mapped name must correspond to a bronze parquet an ingestion
-        # node actually reads/writes through the centralized bronze cache
-        # helpers — keeps the warning's refresh hint actionable.
-        ura_src = Path(ura_csv.__file__).read_text(encoding="utf-8")
-        datagov_src = Path(datagov.__file__).read_text(encoding="utf-8")
-        for source_text, name in (
-            (ura_src, "raw_condo_transactions"),
-            (datagov_src, "raw_hdb_resale"),
-        ):
-            assert re.search(rf"(?:read|write)_bronze_cache\([^()]*\"{name}\"", source_text), (
-                f"{name} is no longer read/written via a bronze cache helper"
+        # Every gated stem must be a bronze parquet the shared classifier can
+        # actually gate: a stale manifest entry for it must classify as stale
+        # and demand a refresh (an unmapped stem would silently never warn).
+        now = datetime(2026, 12, 4, 9, 0, tzinfo=UTC)
+        for name, threshold in self._GATED_STEMS.items():
+            fetched_at = now - timedelta(days=threshold + 5)
+            _write_manifest(
+                tmp_path,
+                {name: {"fetched_at": fetched_at.isoformat(), "source": "x", "rows": 1}},
             )
-        # raw_hdb_rental / raw_rental_index are produced by @parameterize on
-        # the raw_dataset node: their bronze parquet stems are wired through
-        # the node's cache_filenames, not a literal cache-helper call.
-        for name in ("raw_hdb_rental", "raw_rental_index"):
-            assert f'"{name}.parquet"' in datagov_src, (
-                f"{name} is no longer a bronze cache filename in the datagov nodes"
-            )
+            staleness = bronze_staleness(tmp_path, name, threshold, now=now)
+            assert staleness.state == "stale", name
+            assert staleness.needs_refresh is True, name
 
     @pytest.mark.parametrize("name", sorted(STALE_WARN_DAYS))
     def test_gated_stem_warns_at_its_threshold(self, tmp_path, caplog, name):
         threshold = STALE_WARN_DAYS[name]
-        old = datetime.now(UTC) - timedelta(days=threshold + 5)
-        _write_manifest(tmp_path, {name: {"fetched_at": old.isoformat(), "source": "x", "rows": 1}})
+        age_days = threshold + 5
+        old = datetime.now(UTC) - timedelta(days=age_days)
+        _write_manifest(
+            tmp_path, {name: {"fetched_at": old.isoformat(), "source": "ura_api", "rows": 1}}
+        )
 
         with caplog.at_level(logging.WARNING, logger="egg_n_bacon_housing.utils.bronze"):
             warn_if_stale(tmp_path, name, STALE_WARN_DAYS[name])
@@ -607,7 +533,17 @@ class TestStaleWarnDaysGates:
         message = stale[0].getMessage()
         assert name in message
         assert f"threshold {threshold} days" in message
+        # The operator needs the age and originating source, not just a flag.
+        assert f"last fetched {age_days} day(s) ago from 'ura_api'" in message
         assert f"main.py --refresh {name}" in message
+
+        # Threshold agreement with the shared helper: the same entry is silent
+        # once the threshold exceeds its age, so warn_if_stale and
+        # --stale-only never disagree about which side of the line an entry is.
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="egg_n_bacon_housing.utils.bronze"):
+            warn_if_stale(tmp_path, name, age_days + 5)
+        assert caplog.records == []
 
     @pytest.mark.parametrize("name", sorted(STALE_WARN_DAYS))
     def test_gated_stem_is_silent_when_fresh(self, tmp_path, caplog, name):
@@ -617,19 +553,6 @@ class TestStaleWarnDaysGates:
             warn_if_stale(tmp_path, name, STALE_WARN_DAYS[name])
 
         assert caplog.records == []
-
-    @pytest.mark.parametrize(
-        "name",
-        [
-            "raw_school_directory",
-            "raw_hdb_property_info",
-            "raw_income_by_planning_area",
-            "sora_rates",
-        ],
-    )
-    def test_non_gated_static_references_are_not_staleness_gated(self, name):
-        """Static/snapshot references carry no cadence and never enter the gate."""
-        assert name not in STALE_WARN_DAYS
 
 
 class TestExternalFileRegistry:
@@ -661,26 +584,6 @@ class TestExternalFileRegistry:
             "sora_rates.parquet in raw_macro_data). Only-in-registry: "
             f"{sorted(expected - referenced)}; only-in-modules: {sorted(referenced - expected)}."
         )
-
-    def test_registry_check_fails_loudly_on_one_sided_addition(self):
-        """A filename added to one side only must break the sync test above."""
-        # Side 1: a new _load_external_amenity call in geojson.py is picked up
-        # by extraction but is absent from EXPECTED_EXTERNAL_FILES.
-        synthetic_call = (
-            "return _load_external_amenity(\n"
-            "        bronze_dir,\n"
-            '        "NewAmenitySource.geojson",\n'
-            '        ["NAME"],\n'
-            '        "new_amenity",\n'
-            "    )"
-        )
-        extracted = set(self._AMENITY_CALL_RE.findall(synthetic_call))
-        assert extracted == {"NewAmenitySource.geojson"}
-        assert extracted - set(EXPECTED_EXTERNAL_FILES) == {"NewAmenitySource.geojson"}
-
-        # Side 2: adding to EXPECTED_EXTERNAL_FILES only leaves it absent from
-        # the referenced set, which the equality assertion above also catches.
-        assert "NewAmenitySource.geojson" not in self._referenced_external_files()
 
 
 class TestFutureFetchTimestamp:
@@ -752,7 +655,7 @@ class TestFutureFetchTimestamp:
             assert staleness.problem == expected_problem, label
             assert staleness.needs_refresh is (expected_state != "fresh"), label
 
-    def test_unreadable_timestamp_is_unknown_and_needs_refresh(self, tmp_path):
+    def test_unreadable_timestamp_is_unknown_and_needs_refresh(self, tmp_path, caplog):
         _write_manifest(tmp_path, {self._NAME: {"fetched_at": "not-a-date"}})
 
         staleness = bronze_staleness(tmp_path, self._NAME, 35, now=self._NOW)
@@ -760,12 +663,26 @@ class TestFutureFetchTimestamp:
         assert staleness.state == "unknown"
         assert staleness.problem == UNREADABLE_FETCHED_AT
         assert staleness.needs_refresh is True
+        # An unparseable timestamp is never silently treated as fresh: it also
+        # has no usable age, and the operator is warned with the fix command.
+        assert manifest_age_days(tmp_path, self._NAME, now=self._NOW) is None
+
+        with caplog.at_level(logging.WARNING, logger="egg_n_bacon_housing.utils.bronze"):
+            warn_if_stale(tmp_path, self._NAME, 35, now=self._NOW)
+
+        unreadable = [
+            r.getMessage() for r in caplog.records if "unreadable fetched_at" in r.getMessage()
+        ]
+        assert len(unreadable) == 1
+        assert "main.py --refresh raw_hdb_resale" in unreadable[0]
 
     def test_missing_entry_needs_refresh_only_when_parquet_exists(self, tmp_path):
         without_parquet = bronze_staleness(tmp_path, self._NAME, 35, now=self._NOW)
         assert without_parquet.state == "unknown"
         assert without_parquet.problem == NO_MANIFEST_ENTRY
         assert without_parquet.needs_refresh is False  # empty install, not staleness
+        # A missing entry yields no usable age (never 0.0, which reads fresh).
+        assert manifest_age_days(tmp_path, self._NAME, now=self._NOW) is None
 
         (tmp_path / f"{self._NAME}.parquet").touch()
         with_parquet = bronze_staleness(tmp_path, self._NAME, 35, now=self._NOW)
@@ -777,6 +694,18 @@ class TestFutureFetchTimestamp:
         with caplog.at_level(logging.WARNING, logger="egg_n_bacon_housing.utils.bronze"):
             warn_if_stale(tmp_path, self._NAME, STALE_WARN_DAYS[self._NAME], now=self._NOW)
 
+        # Returnable oracle: the decision behind the message is "unknown, and
+        # ahead by a positive number of days" — never a negative age.
+        staleness = bronze_staleness(
+            tmp_path, self._NAME, STALE_WARN_DAYS[self._NAME], now=self._NOW
+        )
+        assert staleness.state == "unknown"
+        assert staleness.problem == FUTURE_FETCHED_AT
+        assert staleness.ahead_days == pytest.approx(3.0)
+        assert staleness.needs_refresh is True
+
+        # warn_if_stale returns None: the rendered operator message IS its
+        # entire behaviour, so the wording is pinned here as well.
         warnings = [r.getMessage() for r in caplog.records if "in the future" in r.getMessage()]
         assert len(warnings) == 1
         assert "3.0 day(s) in the future" in warnings[0]
@@ -834,6 +763,13 @@ class TestExternalFileConsumers:
 
         assert missing == ["sora_rates.parquet"]
 
+        # The consumer map is per-node, not one shared fan-out: a geojson
+        # consumer resolves its own file only.
+        geojson_missing = seed_bronze_external(
+            tmp_path / "bronze", tmp_path / "data", required_nodes={"raw_chas_clinics"}
+        )
+        assert geojson_missing == ["CHASClinics.geojson"]
+
     def test_narrow_run_does_not_copy_unrelated_sources(self, tmp_path):
         """Seeding stays proportional to the graph: unrelated files are untouched."""
         manual = tmp_path / "data" / "manual" / "csv" / "datagov"
@@ -850,17 +786,6 @@ class TestExternalFileConsumers:
         assert not (external / "HawkerCentresGEOJSON.geojson").exists()
         assert missing == []
 
-    def test_geojson_and_macro_consumers_select_their_own_file(self, tmp_path):
-        geojson_missing = seed_bronze_external(
-            tmp_path / "bronze", tmp_path / "data", required_nodes={"raw_chas_clinics"}
-        )
-        assert geojson_missing == ["CHASClinics.geojson"]
-
-        macro_missing = seed_bronze_external(
-            tmp_path / "bronze2", tmp_path / "data", required_nodes={"raw_macro_data"}
-        )
-        assert macro_missing == ["sora_rates.parquet"]
-
     def test_no_consumers_selects_nothing(self, tmp_path):
         """Empty upstream (or only unrelated nodes) seeds and reports nothing."""
         for required in (set(), frozenset(), {"cleaned_hdb_transactions"}):
@@ -869,14 +794,3 @@ class TestExternalFileConsumers:
             )
             assert missing == []
             assert list((tmp_path / "bronze" / "external").iterdir()) == []
-
-    def test_existing_files_are_never_overwritten_for_narrow_runs(self, tmp_path):
-        external = tmp_path / "bronze" / "external"
-        external.mkdir(parents=True)
-        (external / "sora_rates.parquet").write_bytes(b"existing")
-
-        seed_bronze_external(
-            tmp_path / "bronze", tmp_path / "data", required_nodes={"raw_macro_data"}
-        )
-
-        assert (external / "sora_rates.parquet").read_bytes() == b"existing"

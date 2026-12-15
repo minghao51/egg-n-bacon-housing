@@ -38,6 +38,25 @@ EXEMPT_MODULES: dict[str, str] = {
 }
 
 
+#: Modules the type-scope audit found untyped. They must stay covered by
+#: ``[tool.mypy].files`` so the coverage cannot regress quietly.
+PINNED_RISK_MODULES: tuple[str, ...] = (
+    "schemas/clean_models.py",
+    "schemas/feature_models.py",
+    "schemas/platinum_models.py",
+    "utils/validation.py",
+    "utils/bronze.py",
+    "utils/output_registry.py",
+    "utils/data_loader.py",
+    "utils/school_features.py",
+    "utils/geo.py",
+    "utils/runtime.py",
+    "utils/data_quality.py",
+    "config.py",
+    "utils/layer_writer.py",
+)
+
+
 def _mypy_files() -> list[str]:
     """Return the raw ``[tool.mypy].files`` entries from pyproject.toml."""
     config = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
@@ -67,7 +86,8 @@ def _all_modules() -> list[str]:
 
 
 def test_every_module_is_type_checked_or_explicitly_exempt() -> None:
-    """No module may silently sit outside both the scope and the exemptions."""
+    """No module may silently sit outside both the scope and the exemptions,
+    and the previously-untyped risk modules must stay inside it."""
     entries = _mypy_files()
     uncovered = [
         rel
@@ -82,28 +102,9 @@ def test_every_module_is_type_checked_or_explicitly_exempt() -> None:
         "add a justified exemption in tests/test_type_scope.py."
     )
 
-
-def test_scope_actually_covers_the_risk_modules() -> None:
-    """Pin the modules the audit found untyped so they cannot regress."""
-    entries = _mypy_files()
-    must_be_covered = [
-        "schemas/clean_models.py",
-        "schemas/feature_models.py",
-        "schemas/platinum_models.py",
-        "utils/validation.py",
-        "utils/bronze.py",
-        "utils/output_registry.py",
-        "utils/data_loader.py",
-        "utils/school_features.py",
-        "utils/geo.py",
-        "utils/runtime.py",
-        "utils/data_quality.py",
-        "config.py",
-        "utils/layer_writer.py",
-    ]
-    missing = [rel for rel in must_be_covered if not _covered_by_scope(rel, entries)]
-    assert not missing, "Previously-untyped modules dropped out of mypy's scope: " + ", ".join(
-        missing
+    missing_pinned = [rel for rel in PINNED_RISK_MODULES if not _covered_by_scope(rel, entries)]
+    assert not missing_pinned, (
+        "Previously-untyped modules dropped out of mypy's scope: " + ", ".join(missing_pinned)
     )
 
 

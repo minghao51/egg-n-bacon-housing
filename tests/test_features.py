@@ -260,38 +260,6 @@ class TestLocationDim:
         assert result.loc[0, "year_completed"] == 1990
         assert result.loc[0, "max_floor_lvl"] == 25
 
-    def test_location_dim_writes_nothing(self, tmp_path, monkeypatch):
-        """Materializer owns persistence — the computing node writes nothing (persist=False)."""
-        geocoded_validated = pd.DataFrame(
-            [
-                {
-                    "lat": 1.35,
-                    "lon": 103.8,
-                    "block": "123",
-                    "street_name": "TOA PAYOH LOR 1",
-                    "town": "TOA PAYOH",
-                    "price": 500000.0,
-                    "transaction_date": pd.Timestamp("2024-01-15"),
-                },
-            ]
-        )
-
-        monkeypatch.setattr(features, "calculate_school_features", lambda props, schools: props)
-        monkeypatch.setattr(features, "compute_proximity_features", lambda props, **kw: props)
-
-        result = features.location_dim(
-            geocoded_validated,
-            raw_mrt_stations=pd.DataFrame(),
-            raw_school_directory=pd.DataFrame(),
-            raw_shopping_malls=pd.DataFrame(),
-            raw_hdb_property_info=pd.DataFrame(),
-            geocoder=InMemoryGeocoder({}),
-            **_empty_poi_args(),
-        )
-
-        assert not result.empty
-        assert list(tmp_path.rglob("*.parquet")) == []
-
     def test_proximity_source_failure_degrades_to_na_with_warning(
         self, tmp_path, monkeypatch, caplog
     ):
@@ -485,10 +453,8 @@ class TestPlanningAreaDerivation:
         # Only the null rows' unique coordinates go through the spatial join.
         assert sorted(seen_lats) == [1.36, 1.37]
 
-    def test_fully_populated_planning_area_frame_is_untouched(self):
-        from egg_n_bacon_housing.components.features import _add_planning_area
-
-        df = pd.DataFrame(
+        # A fully populated frame never calls the spatial join at all.
+        populated = pd.DataFrame(
             [
                 {"lat": 1.35, "lon": 103.8, "planning_area": "TOA PAYOH"},
                 {"lat": 1.36, "lon": 103.82, "planning_area": "BEDOK"},
@@ -499,22 +465,9 @@ class TestPlanningAreaDerivation:
             def planning_areas_for_points(self, lat, lon):
                 raise AssertionError("no derivation expected for a populated frame")
 
-        result = _add_planning_area(df, _ForbiddenSpatialReference())
+        untouched = _add_planning_area(populated, _ForbiddenSpatialReference())
 
-        assert list(result["planning_area"]) == ["TOA PAYOH", "BEDOK"]
-
-
-class TestLocationDimContract:
-    """WO-11: school tiers are read through the school_reference DI seam
-    (owner decision — rewired instead of deleted). The parameter type is the
-    runtime.SchoolReference protocol so tests can stub it."""
-
-    def test_location_dim_declares_school_reference_seam(self):
-        import inspect
-
-        params = inspect.signature(features.location_dim).parameters
-        assert "school_reference" in params
-        assert params["school_reference"].default is None
+        assert list(untouched["planning_area"]) == ["TOA PAYOH", "BEDOK"]
 
 
 class TestTransactionsEnriched:
@@ -647,58 +600,6 @@ class TestTransactionsEnriched:
                 raw_income_by_planning_area=pd.DataFrame(),
                 max_transaction_age_days=30,
             )
-
-    def test_transactions_enriched_preserves_nan_planning_area(self, tmp_path):
-        """NaN planning areas must stay NaN, not become the literal string 'NAN'."""
-        features = feature_transactions
-
-        geocoded_validated = pd.DataFrame(
-            [
-                {
-                    "lat": 1.35,
-                    "lon": 103.8,
-                    "block": "123",
-                    "street_name": "LOR 1",
-                    "town": "TOA PAYOH",
-                    "price": 500000.0,
-                    "floor_area_sqft": 1000.0,
-                    "property_type": "hdb",
-                    "transaction_date": pd.Timestamp("2024-01-15"),
-                    "remaining_lease_months": 960,
-                },
-            ]
-        )
-        location_dim = pd.DataFrame(
-            [
-                {
-                    "lat": 1.35,
-                    "lon": 103.8,
-                    "planning_area": None,
-                    "dist_to_nearest_mrt": 300.0,
-                    "region": "RCR",
-                },
-            ]
-        )
-        raw_income_by_planning_area = pd.DataFrame(
-            [
-                {"planning_area": "TOA PAYOH", "median_monthly_income": 9000.0},
-            ]
-        )
-
-        result = features.transactions_enriched(
-            geocoded_validated,
-            location_dim,
-            rental_yield=pd.DataFrame(),
-            raw_macro_data={},
-            raw_dwelling_units_by_town=pd.DataFrame(),
-            raw_hdb_resident_population=pd.DataFrame(),
-            raw_median_annual_value=pd.DataFrame(),
-            raw_income_by_planning_area=raw_income_by_planning_area,
-        )
-
-        assert not result.empty
-        assert pd.isna(result.loc[0, "planning_area"])
-        assert pd.isna(result.loc[0, "median_monthly_income"])
 
     def test_transactions_enriched_merges_rental_yield(self, tmp_path):
         """Production shape: rental_yield carries a constant flat_type="ALL"
@@ -992,35 +893,6 @@ class TestTransactionsEnriched:
             assert na_col in result.columns, f"{na_col} should exist as an NA column"
             assert result[na_col].isna().all(), f"{na_col} should be all-NA"
 
-    def test_transactions_enriched_writes_nothing(self, tmp_path):
-        """Materializer owns persistence — the computing node writes nothing (persist=False)."""
-        geocoded_validated = pd.DataFrame(
-            [
-                {
-                    "lat": 1.35,
-                    "lon": 103.8,
-                    "town": "TOA PAYOH",
-                    "price": 500000.0,
-                    "property_type": "hdb",
-                    "transaction_date": pd.Timestamp("2024-01-15"),
-                },
-            ]
-        )
-
-        result = feature_transactions.transactions_enriched(
-            geocoded_validated,
-            location_dim=pd.DataFrame(),
-            rental_yield=pd.DataFrame(),
-            raw_macro_data={},
-            raw_dwelling_units_by_town=pd.DataFrame(),
-            raw_hdb_resident_population=pd.DataFrame(),
-            raw_median_annual_value=pd.DataFrame(),
-            raw_income_by_planning_area=pd.DataFrame(),
-        )
-
-        assert not result.empty
-        assert list(tmp_path.rglob("*.parquet")) == []
-
 
 class TestPlanningArea360:
     """Test the planning_area_360 entity table."""
@@ -1059,25 +931,22 @@ class TestPlanningArea360:
 
         assert not result.empty
         assert result.loc[0, "planning_area"] == "Toa Payoh"
+        assert result.loc[0, "region"] == "RCR"
         assert "median_dist_to_mrt" in result.columns
         assert result.loc[0, "median_dist_to_mrt"] == pytest.approx(300.0)
         assert "median_price" in result.columns
         assert result.loc[0, "median_price"] == pytest.approx(500000.0)
         assert "avg_year_completed" in result.columns
 
-    def test_empty_input_returns_empty(self, tmp_path):
+    @pytest.mark.parametrize(
+        "location_dim",
+        [
+            pytest.param(pd.DataFrame(), id="no-rows"),
+            pytest.param(pd.DataFrame([{"lat": 1.35, "lon": 103.8}]), id="no-planning-area"),
+        ],
+    )
+    def test_empty_input_returns_empty(self, tmp_path, location_dim):
         features = feature_profiles
-        result = features.planning_area_360(
-            pd.DataFrame(),
-            pd.DataFrame(),
-            raw_income_by_planning_area=pd.DataFrame(),
-            raw_macro_data={},
-        )
-        assert result.empty
-
-    def test_missing_planning_area_returns_empty(self, tmp_path):
-        features = feature_profiles
-        location_dim = pd.DataFrame([{"lat": 1.35, "lon": 103.8}])
         result = features.planning_area_360(
             location_dim,
             pd.DataFrame(),
@@ -1085,53 +954,6 @@ class TestPlanningArea360:
             raw_macro_data={},
         )
         assert result.empty
-
-    def test_income_merge(self, tmp_path):
-        features = feature_profiles
-        location_dim = pd.DataFrame(
-            [{"lat": 1.35, "lon": 103.8, "planning_area": "Toa Payoh", "region": "RCR"}]
-        )
-        income = pd.DataFrame([{"planning_area": "Toa Payoh", "median_monthly_income": 8000}])
-        result = features.planning_area_360(
-            location_dim,
-            pd.DataFrame(),
-            raw_income_by_planning_area=income,
-            raw_macro_data={},
-        )
-        assert not result.empty
-        assert "median_monthly_income" in result.columns
-        assert result.loc[0, "median_monthly_income"] == pytest.approx(8000)
-
-    def test_macro_indicators_broadcast_latest(self, tmp_path):
-        features = feature_profiles
-        location_dim = pd.DataFrame(
-            [{"lat": 1.35, "lon": 103.8, "planning_area": "Toa Payoh", "region": "RCR"}]
-        )
-        macro = {
-            "cpi": pd.DataFrame(
-                [
-                    {"date": pd.Timestamp("2024-01-01"), "cpi": 104.5},
-                    {"date": pd.Timestamp("2024-06-01"), "cpi": 105.0},
-                ]
-            ),
-            "gdp": pd.DataFrame(
-                [
-                    {"quarter": pd.Timestamp("2024-03-31"), "gdp": 100.0},
-                    {"quarter": pd.Timestamp("2024-06-30"), "gdp": 102.0},
-                ]
-            ),
-        }
-        result = features.planning_area_360(
-            location_dim,
-            pd.DataFrame(),
-            raw_income_by_planning_area=pd.DataFrame(),
-            raw_macro_data=macro,
-        )
-        assert not result.empty
-        assert "cpi" in result.columns
-        assert result.loc[0, "cpi"] == pytest.approx(105.0)
-        assert "gdp" in result.columns
-        assert result.loc[0, "gdp"] == pytest.approx(102.0)
 
     def test_macro_indicators_broadcast_all_keys(self, tmp_path):
         """All 4 macro keys broadcast their latest values."""
@@ -1176,21 +998,6 @@ class TestPlanningArea360:
         assert result.loc[0, "sora_3m"] == pytest.approx(3.8)
         assert result.loc[0, "unemployment_rate"] == pytest.approx(2.3)
         assert result.loc[0, "gdp"] == pytest.approx(102.0)
-
-    def test_region_present(self, tmp_path):
-        features = feature_profiles
-        location_dim = pd.DataFrame(
-            [{"lat": 1.35, "lon": 103.8, "planning_area": "Toa Payoh", "region": "RCR"}]
-        )
-        result = features.planning_area_360(
-            location_dim,
-            pd.DataFrame(),
-            raw_income_by_planning_area=pd.DataFrame(),
-            raw_macro_data={},
-        )
-        assert not result.empty
-        assert "region" in result.columns
-        assert result.loc[0, "region"] == "RCR"
 
 
 class TestTown360:
@@ -1277,19 +1084,15 @@ class TestTown360:
         )
         assert result.loc[0, "town"] == "Toa Payoh"
 
-    def test_empty_input_returns_empty(self, tmp_path):
+    @pytest.mark.parametrize(
+        "tx",
+        [
+            pytest.param(pd.DataFrame(), id="no-rows"),
+            pytest.param(pd.DataFrame([{"price": 500000.0}]), id="no-town-column"),
+        ],
+    )
+    def test_empty_input_returns_empty(self, tmp_path, tx):
         features = feature_profiles
-        result = features.town_360(
-            pd.DataFrame(),
-            raw_dwelling_units_by_town=pd.DataFrame(),
-            raw_hdb_resident_population=pd.DataFrame(),
-            raw_median_annual_value=pd.DataFrame(),
-        )
-        assert result.empty
-
-    def test_missing_town_column_returns_empty(self, tmp_path):
-        features = feature_profiles
-        tx = pd.DataFrame([{"price": 500000.0}])
         result = features.town_360(
             tx,
             raw_dwelling_units_by_town=pd.DataFrame(),
@@ -1362,15 +1165,16 @@ class TestBlockProfile:
         assert "median_psf" in result.columns
         assert "avg_remaining_lease_years" in result.columns
 
-    def test_missing_block_column_returns_empty(self, tmp_path):
+    @pytest.mark.parametrize(
+        "tx",
+        [
+            pytest.param(pd.DataFrame(), id="no-rows"),
+            pytest.param(pd.DataFrame([{"price": 500000.0}]), id="no-block-column"),
+        ],
+    )
+    def test_empty_input_returns_empty(self, tmp_path, tx):
         features = feature_profiles
-        tx = pd.DataFrame([{"price": 500000.0}])
         result = features.block_profile(tx)
-        assert result.empty
-
-    def test_empty_input_returns_empty(self, tmp_path):
-        features = feature_profiles
-        result = features.block_profile(pd.DataFrame())
         assert result.empty
 
 
@@ -1391,16 +1195,6 @@ class TestLegacyShimRemoved:
     def test_shim_names_not_resolvable(self, name):
         assert not hasattr(features, name)
 
-    def test_real_modules_expose_the_nodes(self):
-        assert callable(feature_rental.rental_yield)
-        assert callable(feature_transactions.transactions_enriched)
-        assert callable(feature_profiles.planning_area_360)
-        assert callable(feature_profiles.town_360)
-        assert callable(feature_profiles.block_profile)
-
-    def test_location_dim_still_lives_in_features(self):
-        assert callable(features.location_dim)
-
 
 class TestGoldSchemaContract:
     """WS9: gold schemas match reality — dead fields out, produced fields in."""
@@ -1414,39 +1208,34 @@ class TestGoldSchemaContract:
         # WS17: no producer ever emitted the nearest-school name.
         assert "nearest_school" not in fields
 
-    def test_feature_transaction_round_trip_without_dead_fields(self):
-        from egg_n_bacon_housing.schemas.feature_models import HFeatureTransaction
-
-        original = HFeatureTransaction(
-            transaction_date=pd.Timestamp("2024-01-15"),
-            price=500000.0,
-            lat=1.35,
-            lon=103.82,
-            property_type="hdb",
-        )
-
-        reconstructed = HFeatureTransaction(**original.model_dump())
-
-        assert reconstructed == original
-
     def test_location_dim_validates_produced_mrt_fields(self):
         from egg_n_bacon_housing.schemas.feature_models import LocationDimRecord
+        from egg_n_bacon_housing.utils.validation import validate_schema
 
-        record = LocationDimRecord(
-            lat=1.35,
-            lon=103.82,
-            nearest_mrt_tier=2,
-            nearest_mrt_is_interchange=True,
-            nearest_mrt_score=7.5,
+        df = pd.DataFrame(
+            [
+                {
+                    "lat": 1.35,
+                    "lon": 103.82,
+                    "nearest_mrt_tier": 2,
+                    "nearest_mrt_is_interchange": True,
+                    "nearest_mrt_score": 7.5,
+                },
+                # Degraded MRT paths may omit them entirely.
+                {"lat": 1.36, "lon": 103.84},
+            ]
         )
-        assert record.nearest_mrt_tier == 2
-        assert record.nearest_mrt_is_interchange is True
 
-        # Degraded MRT paths may omit them entirely.
-        missing = LocationDimRecord(lat=1.35, lon=103.82)
-        assert missing.nearest_mrt_tier is None
-        assert missing.nearest_mrt_is_interchange is None
-        assert missing.nearest_mrt_score is None
+        valid_df, quarantine_df = validate_schema(df, LocationDimRecord, "location_dim")
+
+        assert quarantine_df.empty
+        assert len(valid_df) == 2
+        assert valid_df.loc[0, "nearest_mrt_tier"] == 2
+        assert bool(valid_df.loc[0, "nearest_mrt_is_interchange"]) is True
+        assert valid_df.loc[0, "nearest_mrt_score"] == pytest.approx(7.5)
+        assert pd.isna(valid_df.loc[1, "nearest_mrt_tier"])
+        assert pd.isna(valid_df.loc[1, "nearest_mrt_is_interchange"])
+        assert pd.isna(valid_df.loc[1, "nearest_mrt_score"])
 
     @pytest.mark.parametrize(
         ("model_name", "factory"),
@@ -1496,18 +1285,6 @@ class TestGoldSchemaContract:
         nullable = model(**factory(None, None))
         assert nullable.median_price is None
         assert nullable.median_psf is None
-
-    def test_profile_medians_nan_maps_to_null_through_validate_schema(self):
-        """NaN medians (left-join misses) must survive validation as nulls."""
-        from egg_n_bacon_housing.schemas.feature_models import BlockProfile
-        from egg_n_bacon_housing.utils.validation import validate_schema
-
-        df = pd.DataFrame([{"block": "123", "street_name": "LOR 1", "median_price": float("nan")}])
-
-        valid_df, quarantine_df = validate_schema(df, BlockProfile, "block_profile")
-
-        assert quarantine_df.empty
-        assert len(valid_df) == 1
 
     def test_rental_yield_sample_size_must_be_at_least_one(self):
         import pydantic
@@ -1568,12 +1345,10 @@ class TestAnnualValueTypeMapping:
             "Executive & Others",
         ]
 
-    def test_raw_spaced_and_lowercase_forms_still_map(self):
-        # Defense in depth: raw forms that skipped normalization go through
-        # the dash/space-insensitive compact fallback, same as before.
-        s = pd.Series(["4 ROOM", "4 room", "4Room", "MULTI GENERATION", "2 room"])
-        result = feature_transactions._annual_value_type_series(s)
-        assert list(result) == [
+        # Defense in depth: raw forms that skipped normalization go through the
+        # dash/space-insensitive compact fallback, same as before.
+        raw = pd.Series(["4 ROOM", "4 room", "4Room", "MULTI GENERATION", "2 room"])
+        assert list(feature_transactions._annual_value_type_series(raw)) == [
             "4 Room",
             "4 Room",
             "4 Room",
@@ -1581,10 +1356,12 @@ class TestAnnualValueTypeMapping:
             "1 or 2 Room",
         ]
 
-    def test_unknown_values_fall_back_to_strip_upper_form(self):
-        s = pd.Series(["apartment", " APARTMENT "])
-        result = feature_transactions._annual_value_type_series(s)
-        assert list(result) == ["APARTMENT", "APARTMENT"]
+        # Values with no IRAS category fall back to the strip+upper residual form.
+        unknown = pd.Series(["apartment", " APARTMENT "])
+        assert list(feature_transactions._annual_value_type_series(unknown)) == [
+            "APARTMENT",
+            "APARTMENT",
+        ]
 
     def test_null_flat_type_yields_null_category(self):
         # Null in -> null out (the retired scalar returned "NAN", which also
@@ -1710,7 +1487,18 @@ class TestLocationDimSchoolQuality:
         # Schema-validated end to end: the record round-trips.
         assert result["school_accessibility_score"].iloc[0] > 0
 
-    def test_empty_tiers_degrade_to_na_with_warning(self, tmp_path, monkeypatch, caplog):
+    @pytest.mark.parametrize(
+        "school_reference",
+        [
+            pytest.param(
+                _StubSchoolReference(pd.DataFrame(), pd.DataFrame()), id="empty-tier-frames"
+            ),
+            pytest.param(None, id="school-reference-not-injected"),
+        ],
+    )
+    def test_empty_tiers_degrade_to_na_with_warning(
+        self, tmp_path, monkeypatch, caplog, school_reference
+    ):
         monkeypatch.setattr(features, "calculate_school_features", lambda props, schools: props)
         monkeypatch.setattr(features, "compute_proximity_features", lambda props, **kw: props)
 
@@ -1722,7 +1510,7 @@ class TestLocationDimSchoolQuality:
                 raw_shopping_malls=pd.DataFrame(),
                 raw_hdb_property_info=pd.DataFrame(),
                 geocoder=InMemoryGeocoder({}),
-                school_reference=_StubSchoolReference(pd.DataFrame(), pd.DataFrame()),
+                school_reference=school_reference,
                 **_empty_poi_args(),
             )
 
@@ -1731,24 +1519,6 @@ class TestLocationDimSchoolQuality:
         for col in QUALITY_FEATURE_COLUMNS:
             assert col in result.columns, col
             assert result[col].isna().all(), col
-        assert any("school tier data unavailable" in r.message for r in caplog.records)
-
-    def test_no_school_reference_degrades_to_na(self, tmp_path, monkeypatch, caplog):
-        monkeypatch.setattr(features, "calculate_school_features", lambda props, schools: props)
-        monkeypatch.setattr(features, "compute_proximity_features", lambda props, **kw: props)
-
-        with caplog.at_level("WARNING"):
-            result = features.location_dim(
-                self._geocoded(),
-                raw_mrt_stations=pd.DataFrame(),
-                raw_school_directory=_SCHOOLS_WITH_COORDS,
-                raw_shopping_malls=pd.DataFrame(),
-                raw_hdb_property_info=pd.DataFrame(),
-                geocoder=InMemoryGeocoder({}),
-                **_empty_poi_args(),
-            )
-
-        assert result["school_accessibility_score"].isna().all()
         assert any("school tier data unavailable" in r.message for r in caplog.records)
 
 

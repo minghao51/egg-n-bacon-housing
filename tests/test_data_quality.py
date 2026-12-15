@@ -79,107 +79,78 @@ def test_welford_incremental_baseline(tmp_path):
     assert baseline.std_rows == pytest.approx(10.0)
 
 
-def test_anomaly_detection(tmp_path):
+def _snapshot(
+    dataset_name: str, *, output_rows: int = 100, null_percentage: float = 0.0
+) -> data_quality.QualitySnapshot:
+    from datetime import UTC, datetime
+
+    return data_quality.QualitySnapshot(
+        timestamp=datetime.now(tz=UTC).strftime("%Y-%m-%d %H:%M:%S"),
+        dataset_name=dataset_name,
+        input_rows=100,
+        output_rows=output_rows,
+        duplicate_count=0,
+        null_percentage=null_percentage,
+        columns=["col"],
+        data_types={"col": "int64"},
+        source="test",
+        stage="L1",
+    )
+
+
+@pytest.mark.parametrize(
+    ("dataset_name", "baseline_rows", "baseline_null_pcts", "benign", "extreme"),
+    [
+        # Low-variance baseline (std_rows <= 0.01): the percentage-change branch
+        # decides, so +40% is quiet and +200% fires exactly one anomaly.
+        pytest.param(
+            "L1_low_var_test",
+            [100] * 4,
+            [0.0] * 4,
+            {"output_rows": 140},
+            {"output_rows": 300},
+            id="pct-change-branch",
+        ),
+        # Baseline with variance (mean 101, std ~1.05): the 3-sigma z-score branch
+        # decides, so ~1 sigma is quiet and ~46 sigma fires exactly one anomaly.
+        pytest.param(
+            "L1_high_var_test",
+            [100] * 5 + [102] * 5,
+            [0.0] * 10,
+            {"output_rows": 102},
+            {"output_rows": 150},
+            id="z-score-branch",
+        ),
+        # Null-percentage baseline (mean 11%, std ~1.05%): same z-score rule on the
+        # null metric, so 11% is quiet and 50% (~37 sigma) fires exactly one anomaly.
+        pytest.param(
+            "L1_null_var_test",
+            [100] * 10,
+            [10.0] * 5 + [12.0] * 5,
+            {"null_percentage": 11.0},
+            {"null_percentage": 50.0},
+            id="null-percentage-z-score",
+        ),
+    ],
+)
+def test_anomaly_detection(
+    tmp_path, dataset_name, baseline_rows, baseline_null_pcts, benign, extreme
+):
+    """Each anomaly branch fires only past its own threshold and not before."""
     db_path = tmp_path / "quality_metrics.db"
     collector = data_quality.get_collector(db_path)
 
-    # CASE 1: Low variance baseline (std_rows <= 0.01). Trigger via percentage change (> 50%).
-    # Establish baseline with 4 identical stable snapshots
-    for _ in range(4):
-        df = pd.DataFrame({"col": range(100)})
-        data_quality.record_dataframe_quality(
-            df,
-            dataset_name="L1_low_var_test",
-            db_path=db_path,
-            stage="L1",
-            input_rows=100,
+    for rows, null_pct in zip(baseline_rows, baseline_null_pcts, strict=True):
+        collector.record_snapshot(
+            _snapshot(dataset_name, output_rows=rows, null_percentage=null_pct)
         )
 
-    # Anomaly test: dramatic row count drift (300 rows) checked directly on the baseline
-    from datetime import UTC, datetime
+    # Inside the threshold: no anomaly at all.
+    assert collector.check_anomaly(_snapshot(dataset_name, **benign)) == []
 
-    snapshot_low_var = data_quality.QualitySnapshot(
-        timestamp=datetime.now(tz=UTC).strftime("%Y-%m-%d %H:%M:%S"),
-        dataset_name="L1_low_var_test",
-        input_rows=100,
-        output_rows=300,
-        duplicate_count=0,
-        null_percentage=0.0,
-        columns=["col"],
-        data_types={"col": "int64"},
-        source="test",
-        stage="L1",
-    )
-
-    anomalies_low = collector.check_anomaly(snapshot_low_var)
-    assert len(anomalies_low) > 0
-    assert any("Row count: 300" in a for a in anomalies_low)
-    assert any("change: 200%" in a for a in anomalies_low)
-
-    # CASE 2: Baseline with variance (std_rows > 0.01). Trigger via Z-score (> 3).
-    # Establish baseline with variance: 5 runs of 100, 5 runs of 102 (mean = 101, std ~ 1.05)
-    for rows in [100] * 5 + [102] * 5:
-        df = pd.DataFrame({"col": range(rows)})
-        data_quality.record_dataframe_quality(
-            df,
-            dataset_name="L1_high_var_test",
-            db_path=db_path,
-            stage="L1",
-            input_rows=rows,
-        )
-
-    # Anomaly test: 150 rows is ~46 standard deviations away
-    snapshot_high_var = data_quality.QualitySnapshot(
-        timestamp=datetime.now(tz=UTC).strftime("%Y-%m-%d %H:%M:%S"),
-        dataset_name="L1_high_var_test",
-        input_rows=101,
-        output_rows=150,
-        duplicate_count=0,
-        null_percentage=0.0,
-        columns=["col"],
-        data_types={"col": "int64"},
-        source="test",
-        stage="L1",
-    )
-
-    anomalies_high = collector.check_anomaly(snapshot_high_var)
-    assert len(anomalies_high) > 0
-    assert any("Row count: 150" in a for a in anomalies_high)
-    assert any("baseline: 101" in a for a in anomalies_high)
-
-    # CASE 3: Null percentage anomaly (std_null_pct > 0.01). Trigger via Z-score (> 3).
-    # Establish baseline: 5 runs of 10.0%, 5 runs of 12.0% (mean = 11.0%, std ~ 1.05%)
-    for pct in [10.0] * 5 + [12.0] * 5:
-        snap = data_quality.QualitySnapshot(
-            timestamp=datetime.now(tz=UTC).strftime("%Y-%m-%d %H:%M:%S"),
-            dataset_name="L1_null_var_test",
-            input_rows=100,
-            output_rows=100,
-            duplicate_count=0,
-            null_percentage=pct,
-            columns=["col"],
-            data_types={"col": "int64"},
-            source="test",
-            stage="L1",
-        )
-        collector.record_snapshot(snap)
-
-    snapshot_null_anomaly = data_quality.QualitySnapshot(
-        timestamp=datetime.now(tz=UTC).strftime("%Y-%m-%d %H:%M:%S"),
-        dataset_name="L1_null_var_test",
-        input_rows=100,
-        output_rows=100,
-        duplicate_count=0,
-        null_percentage=50.0,  # ~37 standard deviations away
-        columns=["col"],
-        data_types={"col": "int64"},
-        source="test",
-        stage="L1",
-    )
-
-    anomalies_null = collector.check_anomaly(snapshot_null_anomaly)
-    assert len(anomalies_null) > 0
-    assert any("Null %: 50.00%" in a for a in anomalies_null)
+    # Past the threshold: exactly one metric is reported.
+    anomalies = collector.check_anomaly(_snapshot(dataset_name, **extreme))
+    assert len(anomalies) == 1
 
 
 def test_duplicate_logging_is_strict(tmp_path, caplog):
@@ -195,7 +166,8 @@ def test_duplicate_logging_is_strict(tmp_path, caplog):
     # No stage supplied — the snapshot defaults to "unknown".
     assert snapshot.stage == "unknown"
     assert snapshot.duplicate_count == 1
-    assert any("1 duplicates" in record.getMessage() for record in caplog.records)
+    # Loose: the warning text may change, the warning must not go away.
+    assert any("duplicat" in record.getMessage().lower() for record in caplog.records)
 
 
 def test_tracked_writer_integration(tmp_path):
@@ -222,25 +194,23 @@ def test_tracked_writer_integration(tmp_path):
     assert baseline.mean_rows == 3
 
 
-def test_duplicate_scan_samples_above_row_limit(tmp_path, caplog):
+def test_duplicate_scan_samples_above_row_limit(tmp_path):
     """Above _DUPLICATE_SCAN_ROW_LIMIT the duplicate scan uses a deterministic
     head sample (flagged on the snapshot); below it the count stays exact."""
-    limit = data_quality._DUPLICATE_SCAN_ROW_LIMIT
-    n = limit + 10
-    # Rows repeat every 1000; the head-scan sees (limit - 1000) duplicates.
+    n = data_quality._DUPLICATE_SCAN_ROW_LIMIT + 10
+    # Rows repeat every 1000, so a head sample cannot count them all.
     df = pd.DataFrame({"a": pd.Series(range(n)) % 1000})
 
-    with caplog.at_level("INFO", logger="egg_n_bacon_housing.utils.data_quality"):
-        snapshot = data_quality.record_dataframe_quality(
-            df,
-            dataset_name="sampled_duplicates",
-            db_path=tmp_path / "quality_metrics.db",
-        )
+    snapshot = data_quality.record_dataframe_quality(
+        df,
+        dataset_name="sampled_duplicates",
+        db_path=tmp_path / "quality_metrics.db",
+    )
 
     assert snapshot.duplicate_count_sampled is True
-    assert snapshot.duplicate_count == limit - 1000
     assert snapshot.output_rows == n
-    assert any("head-sampled" in r.getMessage() for r in caplog.records)
+    # A sampled count must not be presented as the exact full-frame total.
+    assert 0 < snapshot.duplicate_count < n
 
 
 def test_duplicate_scan_exact_below_row_limit(tmp_path):

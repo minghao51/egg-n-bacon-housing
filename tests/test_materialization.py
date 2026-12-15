@@ -89,15 +89,15 @@ def test_materializer_map_covers_every_published_layer_exactly_once():
     assert len(_MATERIALIZER_MAP) == len(PUBLISHED_LAYERS)
 
 
-def test_emitted_node_names_are_byte_identical_to_pre_refactor_inventory(materialization_dag):
-    """The @parameterize expansion must not rename a single materialization node."""
-    assert _emitted_node_names(materialization_dag) == set(_PRE_REFACTOR_NODE_NAMES)
-    assert len(_PRE_REFACTOR_NODE_NAMES) == 2 * len(PUBLISHED_OUTPUTS)
-
-
 def test_registry_maps_name_exactly_the_emitted_nodes(materialization_dag):
     """Registry companions and emitted DAG nodes stay in lockstep."""
     emitted = _emitted_node_names(materialization_dag)
+    # No @parameterize rename: the emitted nodes are still the literal
+    # pre-refactor inventory, one materializer plus one quarantine companion
+    # per published output (a rename breaks MATERIALIZER_MAP, the Hamilton
+    # cache disable list, and run_pipeline's companion wiring).
+    assert emitted == set(_PRE_REFACTOR_NODE_NAMES)
+    assert len(_PRE_REFACTOR_NODE_NAMES) == 2 * len(PUBLISHED_OUTPUTS)
     assert set(_MATERIALIZER_MAP.values()) | set(QUARANTINE_MATERIALIZER_MAP.values()) == emitted
     assert set(_MATERIALIZER_MAP.values()).isdisjoint(QUARANTINE_MATERIALIZER_MAP.values())
 
@@ -118,6 +118,9 @@ def test_materializer_writes_published_name_and_layer(materialization_dag, tmp_p
     assert path == writer.resolve_path(node_name, layer, tmp_path)
     assert path.exists()
     assert pd.read_parquet(path).to_dict(orient="records") == [{"value": 1}]
+    # Exactly one file: the materializer must not also drop a legacy alias
+    # copy next to the registry-named output.
+    assert list(tmp_path.rglob("*.parquet")) == [path]
 
 
 @pytest.mark.parametrize("node_name", sorted(PUBLISHED_LAYERS))

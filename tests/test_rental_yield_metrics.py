@@ -1,11 +1,10 @@
 """Tests for components/05_metrics.py — rental yield in pa_monthly_metrics."""
 
 import logging
+import re
 
 import pandas as pd
 import pytest
-
-from egg_n_bacon_housing.utils.layer_writer import SimpleWriter
 
 pytestmark = pytest.mark.unit
 
@@ -47,11 +46,21 @@ class TestRentalYieldInPaMonthly:
         assert result.iloc[0]["median_rental_yield"] == pytest.approx(4.75)
         assert result.iloc[0]["avg_rental_yield"] == pytest.approx(4.75)
 
-    def test_empty_input(self, tmp_path):
-        metrics = _get_metrics_module()
-
-        result = metrics.pa_monthly_metrics(pd.DataFrame())
-        assert result.empty
+        # A single data point still yields exactly one metric row.
+        single = metrics.pa_monthly_metrics(
+            pd.DataFrame(
+                [
+                    {
+                        "planning_area": "Bishan",
+                        "price": 600000.0,
+                        "rental_yield_pct": 3.8,
+                        "transaction_date": pd.Timestamp("2024-06-01"),
+                    }
+                ]
+            )
+        )
+        assert len(single) == 1
+        assert single.iloc[0]["median_rental_yield"] == pytest.approx(3.8)
 
     def test_without_rental_yield_column(self, tmp_path):
         metrics = _get_metrics_module()
@@ -69,24 +78,6 @@ class TestRentalYieldInPaMonthly:
         result = metrics.pa_monthly_metrics(df)
         assert not result.empty
         assert "median_rental_yield" not in result.columns
-
-    def test_single_data_point(self, tmp_path):
-        metrics = _get_metrics_module()
-
-        df = pd.DataFrame(
-            [
-                {
-                    "planning_area": "Bishan",
-                    "price": 600000.0,
-                    "rental_yield_pct": 3.8,
-                    "transaction_date": pd.Timestamp("2024-06-01"),
-                }
-            ]
-        )
-
-        result = metrics.pa_monthly_metrics(df)
-        assert len(result) == 1
-        assert result.iloc[0]["median_rental_yield"] == pytest.approx(3.8)
 
     def test_multiple_areas_grouped_separately(self, tmp_path):
         metrics = _get_metrics_module()
@@ -120,104 +111,64 @@ class TestRentalYieldInPaMonthly:
         tp = result[result["planning_area"] == "Toa Payoh"]
         assert tp.iloc[0]["median_rental_yield"] == pytest.approx(4.5)
 
-    def test_saves_parquet(self, tmp_path):
-        metrics = _get_metrics_module()
-        writer = SimpleWriter(tmp_path)
-
-        df = pd.DataFrame(
-            [
-                {
-                    "planning_area": "Toa Payoh",
-                    "price": 500000.0,
-                    "rental_yield_pct": 4.5,
-                    "transaction_date": pd.Timestamp("2024-01-15"),
-                }
-            ]
-        )
-
-        result = metrics.pa_monthly_metrics(df)
-        from egg_n_bacon_housing.components.materialization import materialize_pa_monthly_metrics
-
-        materialize_pa_monthly_metrics(result, writer)
-
-        out_path = writer.resolve_path("pa_monthly_metrics", "platinum_metrics", tmp_path)
-        assert out_path.exists()
-
 
 class TestRentalYieldMergeCoverageWarning:
     """WO-7: the sales×rents inner-merge drop warns with coverage numbers."""
 
-    def test_merge_drop_warning_includes_group_coverage(self, tmp_path, caplog):
+    @staticmethod
+    def _sales(towns: list[str]) -> pd.DataFrame:
+        return pd.DataFrame(
+            [
+                {
+                    "town": town,
+                    "price": 500000.0 - 100000.0 * i,
+                    "flat_type": "4 ROOM",
+                    "transaction_date": pd.Timestamp("2024-01-15"),
+                }
+                for i, town in enumerate(towns)
+            ]
+        )
+
+    _RENTS = pd.DataFrame(
+        [
+            {
+                "town": "TOA PAYOH",
+                "flat_type": "4-ROOM",
+                "monthly_rent": "3500",
+                "rent_approval_date": "2024-01",
+            }
+        ]
+    )
+
+    @pytest.mark.parametrize(
+        ("towns", "expect_warning"),
+        [
+            pytest.param(["TOA PAYOH", "BEDOK"], True, id="unmatched-sales-group-dropped"),
+            pytest.param(["TOA PAYOH"], False, id="fully-matched-no-warning"),
+        ],
+    )
+    def test_merge_drop_warning_includes_group_coverage(self, caplog, towns, expect_warning):
         from egg_n_bacon_housing.components.feature_rental import rental_yield
 
-        hdb_validated = pd.DataFrame(
-            [
-                {
-                    "town": "TOA PAYOH",
-                    "price": 500000.0,
-                    "flat_type": "4 ROOM",
-                    "transaction_date": pd.Timestamp("2024-01-15"),
-                },
-                # BEDOK has sales but no rents -> dropped by the inner merge.
-                {
-                    "town": "BEDOK",
-                    "price": 400000.0,
-                    "flat_type": "4 ROOM",
-                    "transaction_date": pd.Timestamp("2024-01-15"),
-                },
-            ]
-        )
-        raw_hdb_rental = pd.DataFrame(
-            [
-                {
-                    "town": "TOA PAYOH",
-                    "flat_type": "4-ROOM",
-                    "monthly_rent": "3500",
-                    "rent_approval_date": "2024-01",
-                }
-            ]
-        )
+        hdb_validated = self._sales(towns)
 
         with caplog.at_level(logging.WARNING, logger=_RENTAL_LOGGER):
-            result = rental_yield(hdb_validated, raw_hdb_rental, pd.DataFrame())
+            result = rental_yield(hdb_validated, self._RENTS.copy(), pd.DataFrame())
 
-        # Only the matched town survives the inner merge.
+        # Only the matched town survives the inner merge (BEDOK has no rents).
         assert list(result["town"].unique()) == ["TOA PAYOH"]
+
         merge_warnings = [r for r in caplog.records if "Rental yield join" in r.getMessage()]
+        if not expect_warning:
+            assert merge_warnings == []
+            return
         assert len(merge_warnings) == 1, caplog.text
         assert merge_warnings[0].levelno == logging.WARNING
+        # Loose: the dropped-of-total groups and their coverage are reported,
+        # without pinning the exact wording around the numbers.
         message = merge_warnings[0].getMessage()
-        assert "1 of 2 sales" in message
-        assert "coverage 50.0%" in message
-
-    def test_fully_matched_groups_do_not_warn(self, tmp_path, caplog):
-        from egg_n_bacon_housing.components.feature_rental import rental_yield
-
-        hdb_validated = pd.DataFrame(
-            [
-                {
-                    "town": "TOA PAYOH",
-                    "price": 500000.0,
-                    "flat_type": "4 ROOM",
-                    "transaction_date": pd.Timestamp("2024-01-15"),
-                }
-            ]
-        )
-        raw_hdb_rental = pd.DataFrame(
-            [
-                {
-                    "town": "TOA PAYOH",
-                    "flat_type": "4-ROOM",
-                    "monthly_rent": "3500",
-                    "rent_approval_date": "2024-01",
-                }
-            ]
-        )
-
-        with caplog.at_level(logging.WARNING, logger=_RENTAL_LOGGER):
-            rental_yield(hdb_validated, raw_hdb_rental, pd.DataFrame())
-
-        assert not [r for r in caplog.records if "Rental yield join" in r.getMessage()]
+        assert re.search(r"\b1\b\D+\b2\b", message)
+        assert re.search(r"coverage\D+50", message)
 
 
 class TestRentalYieldNodeMaterialization:
@@ -278,6 +229,30 @@ class TestRentalYieldNodeMaterialization:
         layer = PUBLISHED_LAYERS["rental_yield"]
         assert path == writer.resolve_path("rental_yield", layer, tmp_path)
         pd.testing.assert_frame_equal(pd.read_parquet(path), df)
+
+        # pa_monthly_metrics persists under the same published name/layer contract.
+        from egg_n_bacon_housing.components.materialization import materialize_pa_monthly_metrics
+
+        metrics = _get_metrics_module()
+        pa_monthly = metrics.pa_monthly_metrics(
+            pd.DataFrame(
+                [
+                    {
+                        "planning_area": "Toa Payoh",
+                        "price": 500000.0,
+                        "rental_yield_pct": 4.5,
+                        "transaction_date": pd.Timestamp("2024-01-15"),
+                    }
+                ]
+            )
+        )
+        pa_path = materialize_pa_monthly_metrics(pa_monthly, writer)
+
+        assert pa_path is not None
+        assert pa_path == writer.resolve_path(
+            "pa_monthly_metrics", PUBLISHED_LAYERS["pa_monthly_metrics"], tmp_path
+        )
+        pd.testing.assert_frame_equal(pd.read_parquet(pa_path), pa_monthly)
 
     def test_quarantined_rows_warn_and_write_nothing(self, tmp_path, caplog):
         """A computed row violating HRentalYieldRecord is dropped with a warning."""

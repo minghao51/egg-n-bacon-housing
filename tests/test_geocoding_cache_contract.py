@@ -147,12 +147,24 @@ class TestColdWarmEquivalence:
 class TestCacheEntryShape:
     """Only entries carrying OneMap metadata may seed a geocode row."""
 
-    def test_coordinate_only_entry_is_a_miss_and_is_never_upgraded(self, cache, api_calls):
+    @pytest.mark.parametrize(
+        "legacy_entry",
+        [
+            pytest.param(
+                pd.DataFrame([{"LATITUDE": 1.3155, "LONGITUDE": 103.7644}]),
+                id="coordinate-only-frame",
+            ),
+            pytest.param({"lat": 1.3155, "lon": 103.7644}, id="coordinate-mapping"),
+        ],
+    )
+    def test_coordinate_only_entry_is_a_miss_and_is_never_upgraded(
+        self, cache, api_calls, legacy_entry
+    ):
         """A legacy coordinate-only record has no matched name/address to verify
-        against, so it must not become a row with the query as its address."""
+        against, so it must not become a row with the query as its address
+        (no attribute guessing for non-frame values either)."""
         geocoder = _geocoder(cache)
-        legacy = pd.DataFrame([{"LATITUDE": 1.3155, "LONGITUDE": 103.7644}])
-        cache.set(geocoder._cache_id(QUERY), legacy)
+        cache.set(geocoder._cache_id(QUERY), legacy_entry)
 
         assert geocoder.query_geocode_cache(QUERY) is None
 
@@ -163,17 +175,6 @@ class TestCacheEntryShape:
         assert row["lat"] == pytest.approx(1.3155)
         assert row["matched_name"] == "JALAN LEMPENG"
         assert row["address"] == "JALAN LEMPENG Singapore 128812"
-
-    def test_coordinate_tuple_entry_is_a_miss(self, cache, api_calls):
-        """A non-frame legacy value is a miss too (no attribute guessing)."""
-        geocoder = _geocoder(cache)
-        cache.set(geocoder._cache_id(QUERY), {"lat": 1.3155, "lon": 103.7644})
-
-        assert geocoder.query_geocode_cache(QUERY) is None
-
-        row = _geocode(cache)
-        assert api_calls == [QUERY]
-        assert row["matched_name"] == "JALAN LEMPENG"
 
     def test_entry_with_null_metadata_fails_closed_not_open(self, cache, api_calls):
         """Metadata genuinely unavailable (columns present, values null): the row

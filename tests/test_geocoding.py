@@ -70,15 +70,11 @@ class TestInMemoryGeocoder:
         df = self._geocoder().geocode(pd.Series(["  ion orchard  "]))
         assert df.loc[0, "lat"] == pytest.approx(1.3048)
 
-    def test_geocode_dataframe_adds_lat_lon(self):
-        malls = pd.DataFrame([{"shopping_mall": "ION Orchard"}])
-        out = self._geocoder().geocode_dataframe(malls, "shopping_mall")
-        assert out.loc[0, "lat"] == pytest.approx(1.3048)
-        assert out.loc[0, "lon"] == pytest.approx(103.8318)
-
     def test_geocode_dataframe_preserves_existing_columns(self):
         malls = pd.DataFrame([{"shopping_mall": "ION Orchard", "category": "mall"}])
         out = self._geocoder().geocode_dataframe(malls, "shopping_mall")
+        assert out.loc[0, "lat"] == pytest.approx(1.3048)
+        assert out.loc[0, "lon"] == pytest.approx(103.8318)
         assert out.loc[0, "category"] == "mall"
         assert out.loc[0, "shopping_mall"] == "ION Orchard"
 
@@ -142,19 +138,32 @@ class TestOneMapGeocoderCacheLookup:
         geocoder = self._geocoder(monkeypatch, {}, _inject_cache_manager)
         assert geocoder.query_geocode_cache("Nowhere") is None
 
-    def test_cache_row_with_xy_fallback_is_extracted(self, monkeypatch, _inject_cache_manager):
-        cache = {"onemap_search:X": pd.DataFrame([{"SEARCHVAL": "X", "Y": 1.5, "X": 2.5}])}
-        geocoder = self._geocoder(monkeypatch, cache, _inject_cache_manager)
-        row = geocoder.query_geocode_cache("X")
-        assert row is not None
-        assert (row["lat"], row["lon"]) == (1.5, 2.5)
-
-    def test_cache_row_with_unparseable_coords_returns_none(
-        self, monkeypatch, _inject_cache_manager
+    @pytest.mark.parametrize(
+        ("frame_overrides", "expected_coords"),
+        [
+            # Legacy OneMap entries carry Y/X instead of LATITUDE/LONGITUDE.
+            pytest.param(
+                {"LATITUDE": None, "LONGITUDE": None, "Y": 1.5, "X": 2.5},
+                (1.5, 2.5),
+                id="legacy-xy-columns",
+            ),
+            pytest.param({"LATITUDE": "bad", "LONGITUDE": "x"}, None, id="unparseable-coords"),
+        ],
+    )
+    def test_cache_row_coordinate_extraction(
+        self, monkeypatch, _inject_cache_manager, frame_overrides, expected_coords
     ):
-        cache = {"onemap_search:X": self._frame(LATITUDE="bad", LONGITUDE="x")}
+        """Legacy Y/X columns read as lat/lon; unparseable strings are a miss."""
+        cache = {"onemap_search:X": self._frame(**frame_overrides)}
         geocoder = self._geocoder(monkeypatch, cache, _inject_cache_manager)
-        assert geocoder.query_geocode_cache("X") is None
+
+        row = geocoder.query_geocode_cache("X")
+
+        if expected_coords is None:
+            assert row is None
+        else:
+            assert row is not None
+            assert (row["lat"], row["lon"]) == expected_coords
 
 
 class TestOneMapGeocoderCacheFirst:
@@ -585,13 +594,28 @@ class TestOneMapGeocoderAuthRefresh:
         assert geocoder.headers == {"Authorization": "fresh"}
         assert len(seen_headers) == 2  # expired attempt + retry with fresh token
 
-    def test_refresh_failure_returns_empty_row(self, monkeypatch, _inject_cache_manager):
+    @pytest.mark.parametrize(
+        "refresh_mode",
+        [
+            pytest.param("callback-raises", id="refresh-failure"),
+            pytest.param("absent", id="no-refresh-callback"),
+        ],
+    )
+    def test_unrefreshable_auth_error_returns_empty_row(
+        self, monkeypatch, _inject_cache_manager, refresh_mode
+    ):
+        """A failed (or missing) refresh yields the empty row after ONE attempt."""
         from egg_n_bacon_housing.adapters.exceptions import OneMapAuthError
 
+        extra = {}
+        if refresh_mode == "callback-raises":
+            extra["on_auth_expired"] = lambda: (_ for _ in ()).throw(
+                RuntimeError("auth service down")
+            )
         geocoder = OneMapGeocoder(
             cache_manager=_inject_cache_manager,
             headers={"Authorization": "expired"},
-            on_auth_expired=lambda: (_ for _ in ()).throw(RuntimeError("auth service down")),
+            **extra,
         )
         self._cache_miss(monkeypatch, _inject_cache_manager)
 
@@ -612,24 +636,7 @@ class TestOneMapGeocoderAuthRefresh:
         assert df.loc[0, "input"] == "Somewhere"
         assert pd.isna(df.loc[0, "address"])
         assert pd.isna(df.loc[0, "matched_name"])
-        assert len(calls) == 1  # refresh failed -> no fresh token to retry with
-
-    def test_no_refresh_callback_returns_empty_row(self, monkeypatch, _inject_cache_manager):
-        from egg_n_bacon_housing.adapters.exceptions import OneMapAuthError
-
-        geocoder = OneMapGeocoder(
-            cache_manager=_inject_cache_manager, headers={"Authorization": "expired"}
-        )
-        self._cache_miss(monkeypatch, _inject_cache_manager)
-
-        def fake_fetch(search_string, headers, timeout, **kwargs):
-            raise OneMapAuthError("rejected")
-
-        monkeypatch.setattr("egg_n_bacon_housing.adapters.onemap.fetch_data_cached", fake_fetch)
-
-        df = geocoder.geocode(pd.Series(["Somewhere"]))
-
-        assert df.loc[0, "lat"] is None
+        assert len(calls) == 1  # no fresh token -> no retry with unchanged token
 
     def test_concurrent_auth_expiry_refreshes_exactly_once(
         self, monkeypatch, _inject_cache_manager

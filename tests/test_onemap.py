@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 import requests
+import tenacity
 from pydantic import SecretStr
 
 from egg_n_bacon_housing.config import settings
@@ -50,19 +51,18 @@ def _patch_session_get(**kwargs):
 
 
 class TestSetupOnemapHeaders:
-    def test_uses_logger_not_print(self, monkeypatch, caplog):
-        """setup_onemap_headers should use logger, not print."""
+    def test_new_token_is_returned_as_authorization_header(self, monkeypatch):
+        """The password flow's fresh token is returned as the Authorization header."""
         onemap = _get_onemap_module()
 
         _stub_token(monkeypatch, None)
         _stub_credentials(monkeypatch)
 
-        with _patch_session_post(return_value=_stub_token_response("test-token-123")):
-            with caplog.at_level(logging.INFO, logger="egg_n_bacon_housing.adapters.onemap"):
-                result = onemap.setup_onemap_headers(settings)
+        with _patch_session_post(return_value=_stub_token_response("test-token-123")) as mock_post:
+            result = onemap.setup_onemap_headers(settings)
 
         assert result == {"Authorization": "test-token-123"}
-        assert any("Obtained new OneMap token" in r.message for r in caplog.records)
+        assert mock_post.call_count == 1  # a new token was actually requested
 
     def test_credential_error_fails_fast_without_retry(self, monkeypatch):
         """Credential failures must fail fast instead of being retried."""
@@ -84,6 +84,8 @@ class TestSetupOnemapHeaders:
     def test_retries_on_transient_auth_failure(self, monkeypatch):
         """Auth should retry on transient failures."""
         onemap = _get_onemap_module()
+        sleeps: list[float] = []
+        monkeypatch.setattr(time, "sleep", sleeps.append)
 
         _stub_token(monkeypatch, None)
         _stub_credentials(monkeypatch)
@@ -105,19 +107,22 @@ class TestSetupOnemapHeaders:
 
         assert call_count == 3
         assert result == {"Authorization": "retry-token"}
+        # wait_exponential(multiplier=1, min=1) across two retries -> 1s then 2s.
+        assert sleeps == [1, 2]
 
     def test_missing_credentials_fail_preflight(self, monkeypatch):
         """Should fail before outbound request when required credentials are missing."""
         onemap = _get_onemap_module()
 
+        _stub_token(monkeypatch, None)
+        monkeypatch.setattr(settings.onemap_email, "get_secret_value", lambda: "")
+        monkeypatch.setattr(settings.onemap_password, "get_secret_value", lambda: "pw")
+
         with _patch_session_post() as mock_post:
-            with patch.object(
-                settings.onemap_email,
-                "get_secret_value",
-                return_value="",
-            ):
-                with pytest.raises(onemap.CredentialError):
-                    onemap._get_required_secret(settings, "onemap_email")
+            with pytest.raises(onemap.CredentialError, match="ONEMAP_EMAIL"):
+                onemap.setup_onemap_headers(settings)
+
+        # The token-POST path was reachable, so "never called" is meaningful.
         mock_post.assert_not_called()
 
     def test_token_read_from_settings_not_environ(self, monkeypatch):
@@ -186,9 +191,14 @@ class TestFetchDataCached:
 
 
 class TestFetchDataRetry:
-    def test_fetch_data_retries_transient_failures(self):
+    def test_fetch_data_retries_transient_failures(self, monkeypatch):
         """fetch_data should retry transient request failures and eventually succeed."""
         onemap = _get_onemap_module()
+        # tenacity's default sleep calls `time.sleep`, which is what actually
+        # waits; patching `tenacity.nap.sleep` is a no-op because `@retry`
+        # bound the sleep callable when the decorator was built at import time.
+        sleeps: list[float] = []
+        monkeypatch.setattr(time, "sleep", sleeps.append)
 
         call_count = 0
 
@@ -220,13 +230,16 @@ class TestFetchDataRetry:
         assert call_count == 3
         assert not df.empty
         assert "search_result" in df.columns
+        # wait_exponential(multiplier=1, min=INITIAL_BACKOFF=1) -> 1s then 2s.
+        assert sleeps == [1, 2]
 
     def test_missing_results_key_raises_retryable_error(self, monkeypatch, caplog):
         """A 200 payload without 'results' is an error shape, not "0 matches":
         it must raise DatasetFetchError (retried as transient) instead of
         silently returning an empty success."""
         onemap = _get_onemap_module()
-        monkeypatch.setattr("tenacity.nap.sleep", lambda _s: None)
+        sleeps: list[float] = []
+        monkeypatch.setattr(time, "sleep", sleeps.append)
 
         response = MagicMock()
         response.status_code = 200
@@ -246,6 +259,7 @@ class TestFetchDataRetry:
                     onemap.fetch_data("Test Query", {"Authorization": "x"}, timeout=5)
 
         assert call_count == 3  # retried as a transient/malformed response
+        assert sleeps == [1, 2]  # exponential backoff across the two retries
         assert any("missing 'results' key" in r.message for r in caplog.records)
 
     def test_missing_results_key_response_is_never_cached(self, monkeypatch, tmp_path):
@@ -254,7 +268,8 @@ class TestFetchDataRetry:
         onemap = _get_onemap_module()
         cache = importlib.import_module("egg_n_bacon_housing.utils.cache")
         manager = cache.CacheManager(tmp_path, use_caching=True)
-        monkeypatch.setattr("tenacity.nap.sleep", lambda _s: None)
+        sleeps: list[float] = []
+        monkeypatch.setattr(time, "sleep", sleeps.append)
 
         response = MagicMock()
         response.status_code = 200
@@ -266,6 +281,7 @@ class TestFetchDataRetry:
                 onemap.fetch_data_cached("bad shape", {"Authorization": "x"}, cache_manager=manager)
 
         assert list(tmp_path.iterdir()) == []  # nothing cached for the failed address
+        assert sleeps == [1, 2]  # the malformed payload was retried, then failed
 
     def test_found_zero_with_empty_results_caches_empty_success(self, tmp_path):
         """found:0 with results:[] is a valid 'no match' response and caches
@@ -321,13 +337,26 @@ class TestJWTTokenHandling:
 
         assert onemap.setup_onemap_headers(settings) == {"Authorization": token}
 
-    def test_expired_jwt_token_requests_new_one(self, monkeypatch):
-        """Expired JWT token triggers new token request."""
+    @pytest.mark.parametrize(
+        "token",
+        [
+            pytest.param(
+                "header."
+                + base64.b64encode(json.dumps({"exp": 1, "sub": "test"}).encode())
+                .decode()
+                .rstrip("=")
+                + ".signature",
+                id="expired-jwt",
+            ),
+            pytest.param("not-a-jwt", id="invalid-token-format"),
+            pytest.param("header.!!!not-valid-base64!!!.sig", id="corrupt-jwt-payload"),
+        ],
+    )
+    def test_unusable_configured_token_requests_new_one(self, monkeypatch, token):
+        """An expired, malformed, or corrupt configured token is replaced by a
+        freshly requested one (expired token -> 401s; malformed -> OneMap 401s;
+        undecodable payload must fall through instead of crashing)."""
         onemap = _get_onemap_module()
-
-        payload = {"exp": 1, "sub": "test"}
-        payload_b64 = base64.b64encode(json.dumps(payload).encode()).decode().rstrip("=")
-        token = f"header.{payload_b64}.signature"
 
         _stub_token(monkeypatch, token)
         _stub_credentials(monkeypatch)
@@ -337,58 +366,48 @@ class TestJWTTokenHandling:
 
         assert result == {"Authorization": "fresh-token"}
 
-    def test_invalid_token_format_requests_new_one(self, monkeypatch):
-        """Token without 3 JWT parts triggers new token request."""
-        onemap = _get_onemap_module()
-
-        _stub_token(monkeypatch, "not-a-jwt")
-        _stub_credentials(monkeypatch)
-
-        with _patch_session_post(return_value=_stub_token_response("new-token")):
-            result = onemap.setup_onemap_headers(settings)
-
-        assert result == {"Authorization": "new-token"}
-
-    def test_corrupt_jwt_payload_falls_through_to_password_flow(self, monkeypatch):
-        """A 3-part token with undecodable base64 payload must not crash; it
-        falls through to the email/password flow."""
-        onemap = _get_onemap_module()
-
-        _stub_token(monkeypatch, "header.!!!not-valid-base64!!!.sig")
-        _stub_credentials(monkeypatch)
-
-        with _patch_session_post(return_value=_stub_token_response("fallback-token")):
-            result = onemap.setup_onemap_headers(settings)
-
-        assert result == {"Authorization": "fallback-token"}
-
     def test_missing_access_token_in_response_raises(self, monkeypatch):
-        """Response without access_token raises error after retries."""
+        """Response without access_token raises (rather than yielding a None token)."""
         onemap = _get_onemap_module()
 
+        # No real backoff sleeping: the retry policy still runs all attempts.
+        monkeypatch.setattr(onemap._request_new_token.retry, "sleep", lambda _s: None)
         _stub_token(monkeypatch, None)
+        _stub_credentials(monkeypatch)
 
         response = MagicMock()
         response.status_code = 200
         response.text = json.dumps({"error": "no token"})
 
         with _patch_session_post(return_value=response):
-            with pytest.raises((onemap.OneMapAuthError, Exception)):
+            with pytest.raises(tenacity.RetryError) as excinfo:
                 onemap._request_new_token(settings)
 
+        # The retries exhaust into the auth error itself — never a None token.
+        last = excinfo.value.last_attempt.exception()
+        assert isinstance(last, onemap.OneMapAuthError)
+        assert "access_token" in str(last)
+
     def test_non_200_status_raises(self, monkeypatch):
-        """Non-200 status from token endpoint raises error."""
+        """Non-200 status from token endpoint raises rather than returning a token."""
         onemap = _get_onemap_module()
 
+        # No real backoff sleeping: the retry policy still runs all attempts.
+        monkeypatch.setattr(onemap._request_new_token.retry, "sleep", lambda _s: None)
         _stub_token(monkeypatch, None)
+        _stub_credentials(monkeypatch)
 
         response = MagicMock()
         response.status_code = 401
         response.text = "Unauthorized"
 
         with _patch_session_post(return_value=response):
-            with pytest.raises((onemap.OneMapAuthError, Exception)):
+            with pytest.raises(tenacity.RetryError) as excinfo:
                 onemap._request_new_token(settings)
+
+        last = excinfo.value.last_attempt.exception()
+        assert isinstance(last, onemap.OneMapAuthError)
+        assert "401" in str(last)
 
 
 class TestThreadLocalSessions:
@@ -426,34 +445,6 @@ def _http_error(status: int, retry_after: str | None = None) -> requests.HTTPErr
 class TestRetryPolicy:
     """fetch_data retries only transient failures and honors Retry-After."""
 
-    def test_parse_retry_after_delta_seconds(self):
-        from egg_n_bacon_housing.adapters import _http
-
-        onemap = _get_onemap_module()
-
-        # OneMap parses Retry-After via the shared _http policy.
-        assert _http.parse_retry_after("5") == 5.0
-        assert _http.parse_retry_after(" 12 ") == 12.0
-        assert _http.parse_retry_after(None) is None
-        assert _http.parse_retry_after("") is None
-        assert _http.parse_retry_after("soon") is None
-        assert onemap._wait_after_error is not None
-
-    def test_parse_retry_after_http_date(self):
-        import datetime as dt
-        import email.utils
-
-        from egg_n_bacon_housing.adapters import _http
-
-        _get_onemap_module()
-        future = dt.datetime.now(dt.UTC) + dt.timedelta(seconds=30)
-        header = email.utils.format_datetime(future)
-
-        wait = _http.parse_retry_after(header)
-
-        assert wait is not None
-        assert 25 <= wait <= 30
-
     def test_is_retryable_classification(self):
         onemap = _get_onemap_module()
 
@@ -465,22 +456,6 @@ class TestRetryPolicy:
         assert not onemap._is_retryable_exception(_http_error(400))
         assert not onemap._is_retryable_exception(onemap.CredentialError("no creds"))
         assert not onemap._is_retryable_exception(onemap.OneMapAuthError("bad token"))
-
-    def test_wait_honors_retry_after_on_429(self):
-        from types import SimpleNamespace
-
-        from egg_n_bacon_housing.adapters import _http
-
-        onemap = _get_onemap_module()
-        outcome = SimpleNamespace(exception=lambda: _http_error(429, retry_after="7"))
-        retry_state = SimpleNamespace(outcome=outcome)
-
-        assert onemap._wait_after_error(retry_state) == 7.0
-
-        capped = SimpleNamespace(
-            outcome=SimpleNamespace(exception=lambda: _http_error(429, retry_after="3600"))
-        )
-        assert onemap._wait_after_error(capped) == _http.MAX_RETRY_AFTER_WAIT
 
     def test_401_raises_auth_error_without_retry(self):
         """401 is an auth problem for the caller to refresh, not a retry."""
@@ -497,7 +472,8 @@ class TestRetryPolicy:
 
     def test_429_is_retried_then_succeeds(self, monkeypatch):
         onemap = _get_onemap_module()
-        monkeypatch.setattr("tenacity.nap.sleep", lambda _s: None)
+        sleeps: list[float] = []
+        monkeypatch.setattr(onemap.fetch_data.retry, "sleep", sleeps.append)
 
         call_count = 0
 
@@ -519,6 +495,9 @@ class TestRetryPolicy:
 
         assert call_count == 2
         assert not df.empty
+        # The wait is the server's Retry-After (via the shared strategy), not
+        # the fixed exponential backoff.
+        assert sleeps == [1.0]
 
     def test_404_is_not_retried(self):
         onemap = _get_onemap_module()

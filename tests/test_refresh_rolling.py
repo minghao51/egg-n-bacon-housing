@@ -118,13 +118,12 @@ def _populate_all_rolling(bronze_dir: Path, *, age_days: int = 1) -> None:
 
 
 class TestRollingPatterns:
-    def test_patterns_match_stale_warn_days_keys(self, script):
-        """The script must not carry its own source list."""
+    def test_derivation_tracks_constant_drift(self, script, monkeypatch, tmp_path):
+        """Fails if the script hard-codes patterns instead of deriving them."""
+        # The shipped source list is the constant, never a private copy in the script.
         assert STALE_WARN_DAYS, "STALE_WARN_DAYS unexpectedly empty"
         assert script.rolling_patterns() == list(STALE_WARN_DAYS)
 
-    def test_derivation_tracks_constant_drift(self, script, monkeypatch, tmp_path):
-        """Fails if the script hard-codes patterns instead of deriving them."""
         monkeypatch.setattr(script, "STALE_WARN_DAYS", {"raw_future_source": 7})
         assert script.rolling_patterns() == ["raw_future_source"]
         assert script.stale_names(tmp_path) == []  # selection follows the constant too
@@ -202,31 +201,25 @@ class TestDryRun:
         assert (settings.data_dir / "cache" / "hamilton" / "cache.db").exists()
         assert len(_read_manifest(bronze_dir)) == 2
 
-    def test_dry_run_stale_only_reports_selection(self, script, tmp_path, capsys):
-        settings, bronze_dir = _make_bronze_tree(tmp_path, condo_age_days=40, resale_age_days=1)
+        # --stale-only names the selection a real run would refresh.
+        assert script.main(["--dry-run", "--stale-only"], settings=settings) == 0
+        assert "would refresh: raw_condo_transactions" in capsys.readouterr().out
 
-        rc = script.main(["--dry-run", "--stale-only"], settings=settings)
-
-        assert rc == 0
-        out = capsys.readouterr().out
-        assert "would refresh: raw_condo_transactions" in out
-        assert (bronze_dir / "raw_condo_transactions.parquet").exists()
-
-    def test_dry_run_all_reports_nuclear_scope(self, script, tmp_path, capsys):
-        settings, bronze_dir = _make_bronze_tree(tmp_path)
-
-        rc = script.main(["--dry-run", "--all"], settings=settings)
-
-        assert rc == 0
+        # --all reports the nuclear scope.
+        assert script.main(["--dry-run", "--all"], settings=settings) == 0
         assert "refresh_all" in capsys.readouterr().out
-        assert list(bronze_dir.rglob("*.parquet"))  # untouched
 
-    def test_dry_run_nothing_stale_is_reported(self, script, tmp_path, capsys):
-        settings, _bronze_dir = _make_bronze_tree(tmp_path, condo_age_days=1, resale_age_days=1)
+        # Still nothing deleted by any of the dry runs.
+        assert (bronze_dir / "raw_condo_transactions.parquet").exists()
+        assert (bronze_dir / "raw_hdb_resale.parquet").exists()
+        assert len(_read_manifest(bronze_dir)) == 2
 
-        rc = script.main(["--dry-run", "--stale-only"], settings=settings)
+        # Once nothing is past its threshold, --stale-only says so instead.
+        manifest = _read_manifest(bronze_dir)
+        manifest["raw_condo_transactions"]["fetched_at"] = _fetched_at(1)
+        _write_manifest(bronze_dir, manifest)
 
-        assert rc == 0
+        assert script.main(["--dry-run", "--stale-only"], settings=settings) == 0
         assert "nothing" in capsys.readouterr().out.lower()
 
 
@@ -277,18 +270,6 @@ class TestStaleOnly:
         assert not list(bronze_dir.rglob("raw_condo_transactions.parquet"))
         assert (hamilton / "cache.db").exists()  # refresh_bronze never ran
 
-    def test_nothing_stale_skips_refresh_and_pipeline(self, script, tmp_path, monkeypatch):
-        settings, bronze_dir = _make_bronze_tree(tmp_path, condo_age_days=1, resale_age_days=1)
-        calls: list[tuple[Settings, str]] = []
-        monkeypatch.setattr(script, "run_pipeline", lambda s, stage: calls.append((s, stage)))
-
-        rc = script.main(["--stale-only", "--run"], settings=settings)
-
-        assert rc == 0
-        assert calls == []  # idempotent no-op: no refresh, no rerun
-        assert (bronze_dir / "raw_condo_transactions.parquet").exists()
-        assert (settings.data_dir / "cache" / "hamilton" / "cache.db").exists()
-
     def test_genuine_no_op_exits_zero_without_pipeline(self, script, tmp_path, monkeypatch, capsys):
         """Fresh + present everything: scheduled target stays a silent no-op."""
         settings, bronze_dir = _make_bronze_tree(tmp_path, condo_age_days=1, resale_age_days=1)
@@ -298,11 +279,12 @@ class TestStaleOnly:
         rc = script.main(["--stale-only", "--run"], settings=settings)
 
         assert rc == 0
-        assert calls == []
+        assert calls == []  # idempotent no-op: no refresh, no rerun
         assert script.pending_names(bronze_dir) == []
         assert "idempotent no-op" in capsys.readouterr().out
         assert (bronze_dir / "raw_condo_transactions.parquet").exists()
         assert (bronze_dir / "raw_hdb_resale.parquet").exists()
+        assert (settings.data_dir / "cache" / "hamilton" / "cache.db").exists()
 
     def test_missing_parquet_reruns_pipeline_even_when_nothing_is_stale(
         self, script, tmp_path, monkeypatch
@@ -418,12 +400,19 @@ class TestAllFlag:
 
 
 class TestRunFlag:
-    def test_run_invokes_run_pipeline_stage_all(self, script, tmp_path, monkeypatch):
+    @pytest.mark.parametrize(
+        "argv",
+        [
+            pytest.param(["--run"], id="run-only"),
+            pytest.param(["--all", "--run"], id="all-then-run"),
+        ],
+    )
+    def test_run_invokes_run_pipeline_stage_all(self, script, tmp_path, monkeypatch, argv):
         settings, _bronze_dir = _make_bronze_tree(tmp_path)
         calls: list[tuple[Settings, str]] = []
         monkeypatch.setattr(script, "run_pipeline", lambda s, stage: calls.append((s, stage)))
 
-        rc = script.main(["--run"], settings=settings)
+        rc = script.main(argv, settings=settings)
 
         assert rc == 0
         assert calls == [(settings, "all")]
@@ -439,16 +428,6 @@ class TestRunFlag:
         rc = script.main(["--run"], settings=settings)
 
         assert rc == 1
-
-    def test_run_after_all_still_runs(self, script, tmp_path, monkeypatch):
-        settings, _bronze_dir = _make_bronze_tree(tmp_path)
-        calls: list[tuple[Settings, str]] = []
-        monkeypatch.setattr(script, "run_pipeline", lambda s, stage: calls.append((s, stage)))
-
-        rc = script.main(["--all", "--run"], settings=settings)
-
-        assert rc == 0
-        assert calls == [(settings, "all")]
 
 
 # ---------------------------------------------------------------------------
@@ -476,6 +455,10 @@ class TestFutureFetchTimestampSelection:
         """Previously age<0 → not stale → the frozen window was never refreshed."""
         settings, bronze_dir = self._tree_with_future_resale(tmp_path, days_ahead=3)
 
+        # The script's staleness call and the shared classifier must agree.
+        assert script.is_stale(bronze_dir, "raw_hdb_resale", STALE_WARN_DAYS["raw_hdb_resale"])
+        assert "raw_hdb_resale" in script.stale_names(bronze_dir)
+
         rc = script.main(["--stale-only"], settings=settings)
 
         assert rc == 0
@@ -492,22 +475,6 @@ class TestFutureFetchTimestampSelection:
         assert rc == 0
         assert (bronze_dir / "raw_hdb_resale.parquet").exists()
 
-    def test_is_stale_matches_the_shared_classifier(self, script, tmp_path):
-        settings, bronze_dir = self._tree_with_future_resale(tmp_path, days_ahead=3)
-        threshold = STALE_WARN_DAYS["raw_hdb_resale"]
-
-        assert script.is_stale(bronze_dir, "raw_hdb_resale", threshold) is True
-        assert "raw_hdb_resale" in script.stale_names(bronze_dir)
-
-    def test_age_description_names_the_future_timestamp(self, script, tmp_path):
-        _, bronze_dir = self._tree_with_future_resale(tmp_path, days_ahead=3)
-
-        description = script._age_description(bronze_dir, "raw_hdb_resale")
-
-        assert "in the future" in description
-        assert "age unknown" in description
-        assert "-3 day" not in description
-
     def test_dry_run_reports_future_without_deleting(self, script, tmp_path, capsys):
         settings, bronze_dir = self._tree_with_future_resale(tmp_path, days_ahead=3)
 
@@ -517,3 +484,6 @@ class TestFutureFetchTimestampSelection:
         assert (bronze_dir / "raw_hdb_resale.parquet").exists()
         out = capsys.readouterr().out
         assert "in the future" in out
+        # The description names the problem instead of printing a negative age.
+        assert "age unknown" in out
+        assert "-3 day" not in out

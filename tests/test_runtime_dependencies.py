@@ -132,8 +132,9 @@ def test_cached_adapters_forward_explicit_manager(tmp_path, monkeypatch, module,
     manager = CacheManager(tmp_path / module.__name__)
     captured = {}
 
-    def fake_cached_call(identifier, func, duration_hours=None, *, cache_manager=None):
+    def fake_cached_call(identifier, func, duration_hours=None, *, cache_manager=None, mode=None):
         captured["manager"] = cache_manager
+        captured["mode"] = mode
         return "cached"
 
     monkeypatch.setattr(module, "cached_call", fake_cached_call)

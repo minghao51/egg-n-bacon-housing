@@ -9,6 +9,7 @@ import pytest
 
 from egg_n_bacon_housing.config import settings
 from egg_n_bacon_housing.utils.geocoding import InMemoryGeocoder
+from egg_n_bacon_housing.utils.hamilton_cache import VALIDATION_DICT_NODES
 
 pytestmark = pytest.mark.integration
 
@@ -18,42 +19,40 @@ def _get_pipeline_module():
 
 
 class TestPipelineIntegration:
-    def test_build_pipeline_constructs_driver(self, tmp_path, monkeypatch):
-        """Pipeline driver can be built with a temp data path.
-
-        Hamilton's @check_output(data_type=pd.DataFrame) is not supported
-        by the default validator registry — skip if that error surfaces.
-        """
-        pipeline = _get_pipeline_module()
-
-        try:
-            dr = pipeline.build_pipeline(settings, data_path=str(tmp_path))
-            assert dr is not None
-        except ValueError as e:
-            if "check_output" in str(e) and "BaseDefaultValidator" in str(e):
-                pytest.skip("Hamilton @check_output does not support DataFrame validator")
-            raise
-
     def test_materializers_disabled_and_nothing_recomputed_with_cache(self, tmp_path):
         """Single persistence regime: computing nodes are cacheable; only the
-        companion materializers are cache-disabled (inline recompute hack gone)."""
+        companion materializers and validation dict generators are cache-disabled
+        (inline recompute hack gone)."""
         pipeline = _get_pipeline_module()
         dr = pipeline.build_pipeline(settings, data_path=str(tmp_path))
 
         assert dr.cache is not None
         assert set(pipeline._MATERIALIZER_MAP.values()).issubset(set(dr.cache._disable))
+        assert set(VALIDATION_DICT_NODES).issubset(set(dr.cache._disable))
         assert not dr.cache._recompute
 
-    def test_pipeline_stage_vars_defined(self):
-        """STAGE_VARS dict has expected stage keys."""
+    def test_pipeline_stage_vars_defined(self, tmp_path):
+        """Every --stage key resolves to real graph nodes, so no stage can point
+        at a variable the graph does not define."""
         pipeline = _get_pipeline_module()
 
-        assert "all" in pipeline.STAGE_VARS
-        assert "ingest" in pipeline.STAGE_VARS
-        assert "clean" in pipeline.STAGE_VARS
-        assert "features" in pipeline.STAGE_VARS
-        assert "export" in pipeline.STAGE_VARS
-        assert "metrics" in pipeline.STAGE_VARS
+        assert set(pipeline.STAGE_VARS) == {
+            "all",
+            "ingest",
+            "clean",
+            "features",
+            "export",
+            "metrics",
+        }
+
+        dr = pipeline.build_pipeline(settings, data_path=str(tmp_path))
+        available = {node.name for node in dr.list_available_variables()}
+
+        for stage in pipeline.STAGE_VARS:
+            requested = pipeline.resolve_final_vars(None, stage=stage)
+            assert requested, f"stage {stage!r} resolves to no variables"
+            unknown = sorted(set(requested) - available)
+            assert not unknown, f"stage {stage!r} names nodes missing from the graph: {unknown}"
 
     def test_runtime_service_dependencies_are_discoverable(self, tmp_path):
         pipeline = _get_pipeline_module()
@@ -72,29 +71,6 @@ class TestPipelineIntegration:
         # --refresh cannot be shadowed by the 24h API-response cache.
         for node_name in ("raw_rental_index", "raw_hdb_rental", "raw_school_directory"):
             assert "cache_manager" not in dr.graph.nodes[node_name].input_types
-
-    def test_run_pipeline_with_mocked_driver(self, tmp_path, monkeypatch):
-        """run_pipeline delegates to driver.execute with correct layer inputs."""
-        pipeline = _get_pipeline_module()
-
-        captured = {}
-
-        class FakeDriver:
-            def execute(self, final_vars, inputs=None):
-                captured["final_vars"] = final_vars
-                captured["inputs"] = inputs
-                return {name: pd.DataFrame() for name in final_vars}
-
-        monkeypatch.setattr(
-            pipeline, "build_pipeline", lambda settings, data_path=None: FakeDriver()
-        )
-
-        pipeline.run_pipeline(settings, data_path=str(tmp_path), geocoder=InMemoryGeocoder({}))
-
-        assert captured["final_vars"] == pipeline.STAGE_VARS["all"]
-        assert captured["inputs"]["bronze_dir"] == tmp_path / "pipeline" / "01_bronze"
-        assert "writer" in captured["inputs"]
-        assert captured["inputs"]["writer"].data_dir == tmp_path / "pipeline"
 
     def test_run_pipeline_final_var_real_driver_without_writer(self, tmp_path, monkeypatch):
         """End-to-end regression: a real Hamilton Driver executing a
@@ -178,89 +154,20 @@ class TestPipelineIntegration:
         assert captured["final_vars"] == pipeline.STAGE_VARS["ingest"]
         assert "raw_hdb_resale_transactions" in captured["final_vars"]
 
-    def test_ingestion_components_load_bronze_data(self, tmp_path, monkeypatch):
-        """Individual ingestion functions read bronze parquet and return DataFrames."""
-        from egg_n_bacon_housing.components import ingestion
-
-        hdb_rows = [
-            {
-                "month": "2024-01",
-                "resale_price": 500000.0,
-                "town": "TOA PAYOH",
-                "flat_type": "4 ROOM",
-            },
-            {
-                "month": "2024-01",
-                "resale_price": 450000.0,
-                "town": "ANG MO KIO",
-                "flat_type": "3 ROOM",
-            },
-            {"month": "2024-02", "resale_price": 550000.0, "town": "BISHAN", "flat_type": "5 ROOM"},
-        ]
-        pd.DataFrame(hdb_rows).to_parquet(tmp_path / "raw_hdb_resale.parquet", index=False)
-
-        condo_rows = [
-            {"project_name": "Orchard Residences", "price": 1500000.0},
-            {"project_name": "Marina Bay Suites", "price": 2000000.0},
-        ]
-        pd.DataFrame(condo_rows).to_parquet(
-            tmp_path / "raw_condo_transactions.parquet", index=False
-        )
-
-        hdb_result = ingestion.raw_dataset(
-            bronze_dir=tmp_path,
-            resource_id="d_5785799d63a9da091f4e0b456291eeb8",
-            cache_filenames=("raw_hdb_resale.parquet",),
-            display_name="HDB resale",
-            error_name="hdb_resale",
-        )
-        condo_result = ingestion.raw_dataset(
-            bronze_dir=tmp_path,
-            resource_id="d_2fd959a62c2d04c67a5a7c7538c53ddd",
-            cache_filenames=("raw_condo_transactions.parquet",),
-            display_name="condo",
-            error_name="condo_resale",
-        )
-
-        assert len(hdb_result) == 3
-        assert len(condo_result) == 2
-        assert set(hdb_result.columns) & {"month", "resale_price", "town"}
-
-    def test_cleaning_produces_silver_output(self, tmp_path, monkeypatch):
-        """Cleaning stage produces silver-layer parquet files."""
-        from egg_n_bacon_housing.components import cleaning
-
-        raw_data = pd.DataFrame(
-            [
-                {
-                    "month": "2024-01",
-                    "resale_price": 500000.0,
-                    "town": "TOA PAYOH",
-                    "flat_type": "4 ROOM",
-                    "block": "123",
-                    "street_name": "TOA PAYOH LOR 1",
-                    "floor_area_sqm": 90.0,
-                    "lease_commence_date": 2000,
-                    "remaining_lease_months": 720,
-                }
-            ]
-        )
-
-        result = cleaning.cleaned_hdb_transactions(raw_data)
-
-        assert not result.empty
-        assert "price" in result.columns
-        assert result.loc[0, "price"] == 500000.0
-
 
 class TestStageValidation:
     """run_pipeline rejects unknown stages instead of computing everything."""
 
-    def test_unknown_stage_raises_value_error(self, tmp_path):
-        from egg_n_bacon_housing.pipeline import run_pipeline
+    def test_unknown_stage_raises_value_error(self, tmp_path, monkeypatch):
+        pipeline = _get_pipeline_module()
+
+        def _no_build(*args, **kwargs):
+            raise AssertionError("build_pipeline must not run for an unknown stage")
+
+        monkeypatch.setattr(pipeline, "build_pipeline", _no_build)
 
         with pytest.raises(ValueError, match="Unknown stage"):
-            run_pipeline(settings=settings, data_path=str(tmp_path), stage="bogus")
+            pipeline.run_pipeline(settings=settings, data_path=str(tmp_path), stage="bogus")
 
 
 class TestMainCLIStagePassthrough:

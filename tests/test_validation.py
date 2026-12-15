@@ -295,6 +295,22 @@ class TestVectorizedNullScrub:
         assert len(quarantine_df) == 3
         assert list(valid_df.index) == [0, 1, 2, 3]
 
+        # The same scrub must null a NaN *before* a constrained schema field is
+        # validated: BlockProfile.median_price is positive-or-null, so an
+        # unscrubbed left-join NaN would be quarantined as a gt=0 violation.
+        from egg_n_bacon_housing.schemas.feature_models import BlockProfile
+
+        profile_df = pd.DataFrame(
+            [{"block": "123", "street_name": "LOR 1", "median_price": float("nan")}]
+        )
+        valid_profile, quarantine_profile = validate_schema(
+            profile_df, BlockProfile, "block_profile"
+        )
+
+        assert quarantine_profile.empty
+        assert len(valid_profile) == 1
+        assert pd.isna(valid_profile.loc[0, "median_price"])
+
     def test_all_null_frame_passes_as_none(self):
         df = pd.DataFrame(
             {

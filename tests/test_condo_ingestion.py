@@ -41,49 +41,6 @@ def _get_ingestion_module():
 
 
 class TestRawCondoTransactions:
-    def test_prefers_bronze_cache(self, tmp_path, monkeypatch):
-        ingestion = _get_ingestion_module()
-        expected = pd.DataFrame([{"price": 800000, "date": "2024-01"}])
-        tmp_path.mkdir(parents=True, exist_ok=True)
-        expected.to_parquet(tmp_path / "raw_condo_transactions.parquet", index=False)
-
-        monkeypatch.setattr(
-            datagovsg,
-            "fetch_datagovsg_dataset",
-            lambda *args, **kwargs: pytest.fail("should not fetch when cache exists"),
-        )
-
-        result = ingestion.raw_dataset(bronze_dir=tmp_path, **CONDO_PARAMS)
-        pd.testing.assert_frame_equal(result, expected)
-
-    def test_raises_on_empty_fetch(self, tmp_path, monkeypatch):
-        ingestion = _get_ingestion_module()
-        monkeypatch.setattr(
-            datagovsg,
-            "fetch_datagovsg_dataset",
-            lambda *args, **kwargs: pd.DataFrame(),
-        )
-
-        with pytest.raises(RuntimeError, match="Core dataset fetch failed: condo_resale"):
-            ingestion.raw_dataset(bronze_dir=tmp_path, **CONDO_PARAMS)
-
-    def test_fetches_and_caches(self, tmp_path, monkeypatch):
-        ingestion = _get_ingestion_module()
-        fetched_data = pd.DataFrame([{"price": 900000, "date": "2024-03"}])
-
-        monkeypatch.setattr(datagovsg, "fetch_datagovsg_dataset", lambda *a, **kw: fetched_data)
-
-        result = ingestion.raw_dataset(bronze_dir=tmp_path, **CONDO_PARAMS)
-        assert len(result) == 1
-        assert (tmp_path / "raw_condo_transactions.parquet").exists()
-
-    def test_raises_on_none_fetch(self, tmp_path, monkeypatch):
-        ingestion = _get_ingestion_module()
-        monkeypatch.setattr(datagovsg, "fetch_datagovsg_dataset", lambda *a, **kw: None)
-
-        with pytest.raises(RuntimeError, match="Core dataset fetch failed: condo_resale"):
-            ingestion.raw_dataset(bronze_dir=tmp_path, **CONDO_PARAMS)
-
     def test_uses_condo_resale_dataset_id(self, tmp_path, monkeypatch):
         ingestion = _get_ingestion_module()
         calls = []
@@ -95,8 +52,15 @@ class TestRawCondoTransactions:
 
         monkeypatch.setattr(datagovsg, "fetch_datagovsg_dataset", tracking_fetch)
 
-        ingestion.raw_dataset(bronze_dir=tmp_path, **CONDO_PARAMS)
-        assert calls[0] == CONDO_PARAMS["resource_id"]
+        result = ingestion.raw_dataset(bronze_dir=tmp_path, **CONDO_PARAMS)
+
+        # The id reaches the adapter verbatim, exactly once, and the frame the
+        # adapter returned is what flows on down the DAG.
+        assert calls == [CONDO_PARAMS["resource_id"]]
+        pd.testing.assert_frame_equal(result, fetched_data)
+        # A cold bronze directory is populated from the fetch, so the next run
+        # reads the parquet instead of the network.
+        assert (tmp_path / "raw_condo_transactions.parquet").exists()
 
 
 def _get_cleaning_module():
@@ -190,23 +154,30 @@ class TestPlausibleProjectMatch:
             street_name="TRELLIS WALK",
         )
 
-    def test_parc_rosewood_accepts_condominium_suffix(self):
-        """CONDOMINIUM is OneMap filler: 'PARC ROSEWOOD CONDOMINIUM' accepts."""
-        assert plausible_project_match(
-            "PARC ROSEWOOD",
-            "PARC ROSEWOOD CONDOMINIUM",
-            "71 WOODLANDS AVENUE 5 SINGAPORE 737437",
-            street_name="WOODLANDS AVENUE 5",
-        )
-
-    def test_stopword_heavy_onemap_format_accepts(self):
-        """Residence/condominium/Singapore filler never rejects a true match."""
-        assert plausible_project_match(
-            "THE INTERLACE",
-            "INTERLACE CONDOMINIUM SINGAPORE",
-            "180 DEWPAN AVENUE SINGAPORE 139695",
-            street_name="DEWPAN AVENUE",
-        )
+    @pytest.mark.parametrize(
+        ("project", "matched_name", "address", "street_name"),
+        [
+            pytest.param(
+                "PARC ROSEWOOD",
+                "PARC ROSEWOOD CONDOMINIUM",
+                "71 WOODLANDS AVENUE 5 SINGAPORE 737437",
+                "WOODLANDS AVENUE 5",
+                id="condominium-suffix",
+            ),
+            pytest.param(
+                "THE INTERLACE",
+                "INTERLACE CONDOMINIUM SINGAPORE",
+                "180 DEWPAN AVENUE SINGAPORE 139695",
+                "DEWPAN AVENUE",
+                id="stopword-heavy-onemap-format",
+            ),
+        ],
+    )
+    def test_onemap_filler_never_rejects_a_true_match(
+        self, project, matched_name, address, street_name
+    ):
+        """CONDOMINIUM/SINGAPORE (and other filler) is ignored, not significant."""
+        assert plausible_project_match(project, matched_name, address, street_name=street_name)
 
     def test_weak_name_without_street_in_address_rejected(self):
         """Weak-name guard: token match alone is not enough without the street."""

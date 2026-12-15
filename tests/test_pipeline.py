@@ -10,8 +10,8 @@ import pytest
 
 from egg_n_bacon_housing.config import settings
 from egg_n_bacon_housing.utils.geocoding import InMemoryGeocoder
-from egg_n_bacon_housing.utils.hamilton_cache import VALIDATION_DICT_NODES
 from egg_n_bacon_housing.utils.layer_writer import SimpleWriter, TrackedWriter
+from egg_n_bacon_housing.utils.school_features import SchoolReferenceRepository
 
 pytestmark = pytest.mark.integration
 
@@ -50,7 +50,7 @@ def test_build_pipeline_and_execute_minimal_graph(monkeypatch, tmp_path):
         sys.modules.pop(module.__name__, None)
 
 
-def test_run_pipeline_defaults_to_all_stage(monkeypatch):
+def test_run_pipeline_defaults_to_all_stage(monkeypatch, tmp_path):
     pipeline = _get_pipeline_module()
 
     captured = {}
@@ -58,15 +58,18 @@ def test_run_pipeline_defaults_to_all_stage(monkeypatch):
     class DummyDriver:
         def execute(self, final_vars, inputs=None):
             captured["final_vars"] = final_vars
-            captured["inputs"] = inputs
+            captured["inputs"] = inputs or {}
             return {name: "ok" for name in final_vars}
 
     monkeypatch.setattr(pipeline, "build_pipeline", lambda settings, data_path=None: DummyDriver())
 
-    result = pipeline.run_pipeline(settings, geocoder=InMemoryGeocoder({}))
+    result = pipeline.run_pipeline(settings, data_path=str(tmp_path), geocoder=InMemoryGeocoder({}))
 
     assert captured["final_vars"] == pipeline.STAGE_VARS["all"]
     assert set(result.keys()) == set(captured["final_vars"])
+    # The default run also seeds the layer roots and a writer on the pipeline root.
+    assert captured["inputs"]["bronze_dir"] == tmp_path / "pipeline" / "01_bronze"
+    assert captured["inputs"]["writer"].data_dir == tmp_path / "pipeline"
 
 
 def test_run_pipeline_injects_hotspot_volume_floor(monkeypatch):
@@ -107,22 +110,36 @@ def test_run_pipeline_injects_per_type_coordinate_coverage(monkeypatch):
     assert captured["inputs"]["min_coordinate_coverage_condo"] == 0.2
 
 
-def test_run_pipeline_injects_school_reference(monkeypatch, tmp_path):
+@pytest.mark.parametrize(
+    ("oracle_node", "expected_present"),
+    [
+        pytest.param("validate_location_dim", True, id="consumer-in-graph"),
+        pytest.param("raw_hdb_resale_transactions", False, id="no-consumer"),
+    ],
+)
+def test_run_pipeline_injects_school_reference(
+    monkeypatch, tmp_path, oracle_node, expected_present
+):
     """WO-11: location_dim reads school tiers through the school_reference DI
-    seam (owner decision — rewired instead of deleted)."""
+    seam — the repository is injected exactly when the real graph declares that
+    input upstream of the requested outputs."""
     pipeline = _get_pipeline_module()
-    captured = {}
+    real_dr = pipeline.build_pipeline(settings, data_path=str(tmp_path))
+    upstream = tuple(node.name for node in real_dr.what_is_upstream_of(oracle_node))
+    assert ("school_reference" in upstream) is expected_present
 
-    class DummyDriver:
-        def execute(self, final_vars, inputs=None):
-            captured["inputs"] = inputs or {}
-            return {name: "ok" for name in final_vars}
-
-    monkeypatch.setattr(pipeline, "build_pipeline", lambda settings, data_path=None: DummyDriver())
+    dr = GraphStubDriver(upstream_names=upstream)
+    monkeypatch.setattr(pipeline, "build_pipeline", lambda settings, data_path=None: dr)
 
     pipeline.run_pipeline(settings, data_path=str(tmp_path), geocoder=InMemoryGeocoder({}))
 
-    assert "school_reference" not in captured["inputs"]
+    reference = dr.captured["inputs"].get("school_reference")
+    if not expected_present:
+        assert reference is None
+        return
+    assert isinstance(reference, SchoolReferenceRepository)
+    assert reference.bronze_dir == tmp_path / "pipeline" / "01_bronze"
+    assert reference.data_dir == tmp_path
 
 
 def test_run_pipeline_injects_manual_dir(monkeypatch, tmp_path):
@@ -156,26 +173,6 @@ def test_every_published_output_has_exactly_one_materializer():
     assert len(pipeline._MATERIALIZER_MAP) == len(pipeline.PUBLISHED_LAYERS)
 
 
-def test_persisted_vars_recompute_hack_is_gone():
-    """The transitional recompute override must not come back."""
-    pipeline = _get_pipeline_module()
-
-    assert not hasattr(pipeline, "_PERSISTED_VARS")
-
-
-def test_cache_disables_materializers_and_recomputes_nothing(monkeypatch, tmp_path):
-    """Materializers and validation dict generators are not cached; extractors are."""
-    pipeline = _get_pipeline_module()
-    monkeypatch.setattr(settings.pipeline, "use_caching", True)
-
-    dr = pipeline.build_pipeline(settings, data_path=str(tmp_path))
-
-    assert dr.cache is not None
-    assert set(pipeline._MATERIALIZER_MAP.values()).issubset(set(dr.cache._disable))
-    assert set(VALIDATION_DICT_NODES).issubset(set(dr.cache._disable))
-    assert not dr.cache._recompute
-
-
 # ---------------------------------------------------------------------------
 # Empty-frame persistence (decision D2a: 0-row schema-only parquet, no skip)
 # ---------------------------------------------------------------------------
@@ -194,13 +191,27 @@ def test_simple_writer_persists_empty_dataframe_with_columns(tmp_path):
     assert list(back.columns) == ["a", "b"]
 
 
-def test_simple_writer_columnless_dataframe_does_not_crash(tmp_path):
-    writer = SimpleWriter(tmp_path)
+def test_writers_persist_columnless_dataframe_without_crashing(monkeypatch, tmp_path):
+    """A zero-column frame writes fine through both the test and production writers."""
+    import egg_n_bacon_housing.utils.data_quality as data_quality
 
-    path = writer.write(pd.DataFrame(), "columnless_output", "silver")
+    monkeypatch.setattr(data_quality, "record_dataframe_quality", lambda df, **kwargs: None)
 
-    assert path.exists()
-    assert len(pd.read_parquet(path)) == 0
+    simple_path = SimpleWriter(tmp_path / "simple").write(
+        pd.DataFrame(), "columnless_output", "silver"
+    )
+    assert simple_path.exists()
+    assert len(pd.read_parquet(simple_path)) == 0
+
+    tracked = TrackedWriter(
+        data_dir=tmp_path / "pipeline",
+        settings=settings,
+        quality_db_path=tmp_path / "quality.db",
+    )
+    tracked_path = tracked.write(pd.DataFrame(), "columnless_tracked", "gold")
+
+    assert tracked_path.exists()
+    assert len(pd.read_parquet(tracked_path)) == 0
 
 
 def test_tracked_writer_persists_empty_dataframe_and_records_quality(monkeypatch, tmp_path):
@@ -230,23 +241,6 @@ def test_tracked_writer_persists_empty_dataframe_and_records_quality(monkeypatch
     assert recorded == [("empty_tracked", 0)]
 
 
-def test_tracked_writer_columnless_dataframe_does_not_crash(monkeypatch, tmp_path):
-    import egg_n_bacon_housing.utils.data_quality as data_quality
-
-    monkeypatch.setattr(data_quality, "record_dataframe_quality", lambda df, **kwargs: None)
-
-    writer = TrackedWriter(
-        data_dir=tmp_path / "pipeline",
-        settings=settings,
-        quality_db_path=tmp_path / "quality.db",
-    )
-
-    path = writer.write(pd.DataFrame(), "columnless_tracked", "gold")
-
-    assert path.exists()
-    assert len(pd.read_parquet(path)) == 0
-
-
 # ----------------------------------------------------------------------------
 # final_vars contract
 # ----------------------------------------------------------------------------
@@ -267,15 +261,6 @@ def test_run_pipeline_raises_on_missing_final_var(monkeypatch):
             final_vars=["present_var", "missing_var"],
             geocoder=InMemoryGeocoder({}),
         )
-
-
-def test_run_pipeline_rejects_unknown_stage(monkeypatch):
-    pipeline = _get_pipeline_module()
-
-    monkeypatch.setattr(pipeline, "build_pipeline", lambda settings, data_path=None: None)
-
-    with pytest.raises(ValueError, match="Unknown stage"):
-        pipeline.run_pipeline(settings, stage="bogus_stage", geocoder=InMemoryGeocoder({}))
 
 
 # ----------------------------------------------------------------------------

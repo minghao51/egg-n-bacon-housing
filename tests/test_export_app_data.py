@@ -37,22 +37,33 @@ def export_mod():
 
 
 class TestDropIncompleteTrailingMonth:
-    def test_keeps_past_months_and_drops_current(self, export_mod):
-        months = ["2026-07", "2026-08", "2026-09", "2026-10"]
+    @pytest.mark.parametrize(
+        "months, today, expected",
+        [
+            pytest.param(
+                ["2026-07", "2026-08", "2026-09", "2026-10"],
+                date(2026, 10, 24),
+                ["2026-07", "2026-08", "2026-09"],
+                id="drops-the-current-month",
+            ),
+            pytest.param(
+                ["2026-08", "2026-09", "2026-10", "2026-11", "2027-01"],
+                date(2026, 10, 24),
+                ["2026-08", "2026-09"],
+                id="drops-current-and-future-months",
+            ),
+            pytest.param(
+                ["2026-11", "2026-12", "2027-01"],
+                date(2027, 1, 5),
+                ["2026-11", "2026-12"],
+                id="january-keeps-december",
+            ),
+        ],
+    )
+    def test_keeps_past_months_and_drops_current(self, export_mod, months, today, expected):
         df = pd.DataFrame({"month": months})
-        result = export_mod.drop_incomplete_trailing_month(df, "month", today=date(2026, 10, 24))
-        assert list(result["month"]) == ["2026-07", "2026-08", "2026-09"]
-
-    def test_drops_current_and_future_months(self, export_mod):
-        months = ["2026-08", "2026-09", "2026-10", "2026-11", "2027-01"]
-        df = pd.DataFrame({"month": months})
-        result = export_mod.drop_incomplete_trailing_month(df, "month", today=date(2026, 10, 24))
-        assert list(result["month"]) == ["2026-08", "2026-09"]
-
-    def test_year_boundary_january_keeps_december(self, export_mod):
-        df = pd.DataFrame({"month": ["2026-11", "2026-12", "2027-01"]})
-        result = export_mod.drop_incomplete_trailing_month(df, "month", today=date(2027, 1, 5))
-        assert list(result["month"]) == ["2026-11", "2026-12"]
+        result = export_mod.drop_incomplete_trailing_month(df, "month", today=today)
+        assert list(result["month"]) == expected
 
     def test_today_defaults_to_real_clock(self, export_mod):
         current = pd.Period(datetime.now(UTC).date(), freq="M")
@@ -348,13 +359,49 @@ class TestRankingVolumeGate:
 
 class TestRankingScoreDeterminism:
     def test_nan_components_score_as_zero(self, export_mod):
-        """Area with a missing growth component must not inherit NaN ordering."""
-        assert export_mod._ranking_score({"yoy_growth_pct": None, "rental_yield_mean": 4.0}) == 4.0
-        assert (
-            export_mod._ranking_score({"yoy_growth_pct": float("nan"), "rental_yield_mean": None})
-            == 0.0
+        """Area with a missing score component must not inherit NaN ordering.
+
+        BEDOK's rental yield is missing (all-NaN), so its only scorable
+        component is a flat 0% YoY (score 0); TAMPINES has a 4% yield and the
+        same flat YoY (score 4). BEDOK is also first in the frame, so a NaN
+        sort key would leave it on top — counting the missing component as 0
+        puts TAMPINES ahead. ``today`` is pinned so the year pair is fixed.
+        """
+        today = date(2026, 10, 24)
+        rows = []
+        for area, rental_yield in (("BEDOK", float("nan")), ("TAMPINES", 4.0)):
+            rows.extend(
+                {
+                    "planning_area": area,
+                    "year": 2025,
+                    "month": "2025-01",
+                    "price": 100.0,
+                    "psf": 500.0,
+                    "rental_yield_pct": rental_yield,
+                    "property_label": "HDB",
+                }
+                for _ in range(2)
+            )
+
+        entries = export_mod.generate_leaderboard_data(
+            pd.DataFrame(rows),
+            growth_lookup={},
+            recent_yield={},
+            affordability={},
+            hotspots={},
+            area_metadata={
+                "bedok": {"region": "EAST REGION", "coordinates": [103.9, 1.32]},
+                "tampines": {"region": "EAST REGION", "coordinates": [103.9, 1.35]},
+            },
+            today=today,
         )
-        assert export_mod._ranking_score({"yoy_growth_pct": 10.0, "rental_yield_mean": 2.0}) == 12.0
+
+        by_area = {entry["planning_area"]: entry for entry in entries}
+        # Both areas are too thin to be ranked on merit, so the score decides.
+        assert {entry["rank_overall"] for entry in entries} == {1, 2}
+        assert by_area["TAMPINES"]["rank_overall"] == 1
+        assert by_area["BEDOK"]["rank_overall"] == 2
+        assert by_area["BEDOK"]["yoy_growth_pct"] == pytest.approx(0.0)
 
 
 # ---------------------------------------------------------------------------
@@ -463,6 +510,14 @@ class TestReleaseManifestContent:
                 "array" if isinstance(payloads[asset["path"]], list) else "object"
             )
             assert asset["metricScopes"], f"{asset['path']} claims no metric scope"
+        # Hotspots carry growth statistics only: no price level, no era block,
+        # so a client cannot read them as a price surface.
+        hotspots = next(
+            asset for asset in manifest["assets"] if asset["path"] == "hotspots.json.gz"
+        )
+        assert "spatial_hotspots" in hotspots["metricScopes"]
+        assert "median_price" not in hotspots["metricScopes"]
+        assert "by_time_period" not in hotspots["metricScopes"]
         assert manifest["inclusionRules"]["excludedTransactions"] == 2
         assert export_mod.verify_release_manifest(manifest, tmp_path) == []
 
@@ -551,14 +606,22 @@ class TestReleaseManifestContent:
 
         definitions = _manifest(export_mod, payloads, hashes)["periodDefinitions"]
 
+        # Exactly one definition per era, and each mirrors that era's filter.
         assert set(definitions) == set(export_mod.ERA_FILTERS)
         for era, rule in export_mod.ERA_FILTERS.items():
             assert definitions[era]["filter"] == rule
-            assert definitions[era]["label"] == export_mod.PERIOD_LITERALS[era]
-        assert "all history" in definitions["whole"]["label"]
-        assert "2021" in definitions["pre_covid"]["label"]
-        assert "2022" in definitions["recent"]["label"]
-        assert "2025" in definitions["year_2025"]["label"]
+            assert definitions[era]["label"].strip()
+            # Labels must stay client-facing words, not the raw era key.
+            assert definitions[era]["label"] != era
+        assert all(
+            isinstance(value, str)
+            for definition in definitions.values()
+            for value in definition.values()
+        )
+        # Clients render the labels as one picker: duplicates or blanks would
+        # make two eras indistinguishable.
+        labels = [definition["label"] for definition in definitions.values()]
+        assert len(set(labels)) == len(labels)
 
 
 class TestVerifyReleaseManifest:
@@ -725,13 +788,6 @@ class TestReleaseContractSync:
         block = source.split("const RELEASE_ASSETS = [", 1)[1].split("];", 1)[0]
         node_files = [line.strip().strip('",') for line in block.splitlines() if line.strip()]
         assert node_files == list(export_mod.DASHBOARD_FILES)
-
-    def test_manifest_scopes_hotspots_as_growth_not_price(self, export_mod):
-        scopes = export_mod.ASSET_METRIC_SCOPES["hotspots.json.gz"]
-        assert "spatial_hotspots" in scopes
-        # hotspots carry growth statistics only: no price level, no era block.
-        assert "median_price" not in scopes
-        assert "by_time_period" not in scopes
 
     def test_source_identities_mark_publication_time_unknown(
         self, export_mod, tmp_path, monkeypatch

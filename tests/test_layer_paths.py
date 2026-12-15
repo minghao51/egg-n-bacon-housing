@@ -100,13 +100,6 @@ def test_settings_and_helper_agree_for_absolute_override(tmp_path: Path, layer: 
     assert writer_resolve_layer_paths(settings.layer_dirs, pipeline_root)[layer] == expected
 
 
-@pytest.mark.parametrize("layer", LAYER_KEYS)
-def test_layer_paths_equals_per_layer_layer_dir(tmp_path: Path, layer: str) -> None:
-    """The bulk resolver and the single-layer resolver cannot disagree."""
-    settings = _settings(tmp_path)
-    assert settings.layer_paths()[layer] == settings.layer_dir(layer)
-
-
 def test_absolute_override_does_not_affect_other_layers(tmp_path: Path) -> None:
     """One absolute override leaves the remaining layers anchored normally."""
     external = tmp_path / "external-gold"

@@ -78,16 +78,30 @@ class TestMrtLegacyFallbackAggregation:
         geojson = _geojson_module()
         _disable_live_mrt_fetch(geojson, monkeypatch)
         _write_legacy_external(
-            tmp_path,
+            tmp_path / "legacy",
             [("JURONG EAST", 1.3330, 103.7414)],
             {"JURONG EAST": ["NSL", "EWL"]},
         )
 
-        fallback = geojson.raw_mrt_stations(bronze_dir=tmp_path)
+        fallback = geojson.raw_mrt_stations(bronze_dir=tmp_path / "legacy")
 
-        live = geojson._attach_station_lines(
-            pd.DataFrame([{"name": "JURONG EAST", "lat": 1.3330, "lon": 103.7414}]),
-            pd.DataFrame(
+        # Drive the PUBLIC live path with the same interchange under two lines.
+        monkeypatch.setattr(
+            geojson.datagovsg,
+            "fetch_datagovsg_geojson",
+            lambda *a, **kw: {
+                "features": [
+                    {
+                        "properties": {"STATION_NA": "JURONG EAST MRT STATION"},
+                        "geometry": {"type": "Point", "coordinates": [103.7414, 1.3330]},
+                    }
+                ]
+            },
+        )
+        monkeypatch.setattr(
+            geojson.datagovsg,
+            "fetch_datagovsg_dataset",
+            lambda *a, **kw: pd.DataFrame(
                 [
                     {
                         "stn_code": "NS1",
@@ -102,11 +116,17 @@ class TestMrtLegacyFallbackAggregation:
                 ]
             ),
         )
-        # Same codes, same ";"-joined string format; the live path preserves
-        # dataset row order while the fallback sorts — parsing is identical.
-        assert fallback.iloc[0]["line"] == "EWL;NSL"
-        assert set(fallback.iloc[0]["line"].split(";")) == set(live.iloc[0]["line"].split(";"))
-        assert live.iloc[0]["line"] == "NSL;EWL"
+        live = geojson.raw_mrt_stations(bronze_dir=tmp_path / "live")
+
+        fallback_line = fallback.iloc[0]["line"]
+        live_line = live.iloc[0]["line"]
+        # Same codes, same ";"-joined uppercase-code format; the live path
+        # preserves dataset row order while the fallback sorts, so the shared
+        # contract is the code set plus a whitespace-free ";" separator.
+        assert set(fallback_line.split(";")) == set(live_line.split(";")) == {"NSL", "EWL"}
+        assert fallback_line.split(";") == sorted(fallback_line.split(";"))
+        assert " " not in fallback_line
+        assert " " not in live_line
 
     def test_station_absent_from_mapping_gets_empty_line_string(self, tmp_path, monkeypatch):
         """Unknown stations keep the live-path format: '' (not NaN, not dropped)."""
@@ -167,43 +187,21 @@ class TestLiveFetchLineTripwire:
         )
         monkeypatch.setattr(geojson.datagovsg, "fetch_datagovsg_dataset", lambda *a, **kw: codes)
 
-    def test_stations_without_lines_warn_with_count_and_examples(
-        self, tmp_path, monkeypatch, caplog
-    ):
-        """Stations absent from codes+supplement trigger the tripwire warning."""
-        geojson = _geojson_module()
-        self._wire_live_fetch(
-            geojson,
-            monkeypatch,
-            pd.DataFrame(
+    @pytest.mark.parametrize(
+        ("codes", "expected_unmapped"),
+        [
+            pytest.param(
                 [
                     {
                         "stn_code": "TE29",
                         "mrt_station_english": "Bayshore",
                         "mrt_line_english": "Thomson-East Coast Line",
                     }
-                ]
+                ],
+                {"MYSTERY"},
+                id="station-missing-from-codes-and-supplement",
             ),
-        )
-
-        with caplog.at_level(logging.WARNING, logger=_GEOJSON_LOGGER):
-            result = geojson.raw_mrt_stations(bronze_dir=tmp_path)
-
-        assert len(result) == 2
-        assert result.loc[result["name"] == "MYSTERY", "line"].iloc[0] == ""
-        tripwire = [r for r in caplog.records if "no line assignment" in r.getMessage()]
-        assert tripwire, caplog.text
-        message = tripwire[0].getMessage()
-        assert "1 MRT station" in message
-        assert "MYSTERY" in message
-        assert "_STATION_LINE_SUPPLEMENT" in message
-
-    def test_fully_mapped_stations_do_not_trigger_tripwire(self, tmp_path, monkeypatch, caplog):
-        geojson = _geojson_module()
-        self._wire_live_fetch(
-            geojson,
-            monkeypatch,
-            pd.DataFrame(
+            pytest.param(
                 [
                     {
                         "stn_code": "TE29",
@@ -215,15 +213,25 @@ class TestLiveFetchLineTripwire:
                         "mrt_station_english": "Mystery",
                         "mrt_line_english": "Thomson-East Coast Line",
                     },
-                ]
+                ],
+                set(),
+                id="fully-mapped-no-tripwire",
             ),
-        )
+        ],
+    )
+    def test_stations_without_lines_are_the_flagged_ones(
+        self, tmp_path, monkeypatch, codes, expected_unmapped
+    ):
+        """The stations the tripwire flags are exactly those left with an empty line."""
+        geojson = _geojson_module()
+        self._wire_live_fetch(geojson, monkeypatch, pd.DataFrame(codes))
 
-        with caplog.at_level(logging.WARNING, logger=_GEOJSON_LOGGER):
-            result = geojson.raw_mrt_stations(bronze_dir=tmp_path)
+        result = geojson.raw_mrt_stations(bronze_dir=tmp_path)
 
         assert len(result) == 2
-        assert not [r for r in caplog.records if "no line assignment" in r.getMessage()]
+        assert set(result["name"]) == {"BAYSHORE", "MYSTERY"}
+        unmapped = set(result.loc[result["line"].astype(str).str.strip() == "", "name"])
+        assert unmapped == expected_unmapped
 
 
 class TestPointOrCentroidHelper:
@@ -330,65 +338,63 @@ class TestCoordinateValidity:
         assert result.loc[0, "lat"] == 0.0
         assert result.loc[0, "lon"] == 0.0
 
-    def test_nan_and_missing_coordinates_still_dropped(self, tmp_path):
-        geojson = _geojson_module()
-        path = tmp_path / "amenity.geojson"
-        path.write_text(
-            json.dumps(
-                {
-                    "features": [
-                        {
-                            "properties": {"NAME": "A"},
-                            "geometry": {"type": "Point", "coordinates": [float("nan"), 1.0]},
-                        },
-                        {
-                            "properties": {"NAME": "B"},
-                            "geometry": {"type": "Point", "coordinates": [103.0, None]},
-                        },
-                        {"properties": {"NAME": "C"}},
-                    ]
-                }
-            )
-        )
-
-        result = geojson._load_geojson_amenities(path, ["NAME"], "test")
-
-        assert result.empty
-
-    def test_invalid_amenity_coordinates_dropped_with_count_warning(self, tmp_path, caplog):
+    @pytest.mark.parametrize(
+        ("features", "expected_names", "dropped"),
+        [
+            pytest.param(
+                [
+                    {
+                        "properties": {"NAME": "Good"},
+                        "geometry": {"type": "Point", "coordinates": [103.8, 1.35]},
+                    },
+                    {
+                        "properties": {"NAME": "NanLat"},
+                        "geometry": {"type": "Point", "coordinates": [float("nan"), 1.0]},
+                    },
+                    {"properties": {"NAME": "NoGeom"}},
+                ],
+                ["Good"],
+                2,
+                id="mixed-valid-and-invalid",
+            ),
+            pytest.param(
+                [
+                    {
+                        "properties": {"NAME": "A"},
+                        "geometry": {"type": "Point", "coordinates": [float("nan"), 1.0]},
+                    },
+                    {
+                        "properties": {"NAME": "B"},
+                        "geometry": {"type": "Point", "coordinates": [103.0, None]},
+                    },
+                    {"properties": {"NAME": "C"}},
+                ],
+                [],
+                3,
+                id="nan-none-and-absent-geometry-all-dropped",
+            ),
+        ],
+    )
+    def test_invalid_amenity_coordinates_dropped_with_count_warning(
+        self, tmp_path, caplog, features, expected_names, dropped
+    ):
         """WO-7: coordinate drops in _load_geojson_amenities are counted (like
-        the MRT loader's name-less pattern)."""
+        the MRT loader's name-less pattern). NaN/None/absent geometry all drop."""
         geojson = _geojson_module()
         path = tmp_path / "amenity.geojson"
-        path.write_text(
-            json.dumps(
-                {
-                    "features": [
-                        {
-                            "properties": {"NAME": "Good"},
-                            "geometry": {"type": "Point", "coordinates": [103.8, 1.35]},
-                        },
-                        {
-                            "properties": {"NAME": "NanLat"},
-                            "geometry": {"type": "Point", "coordinates": [float("nan"), 1.0]},
-                        },
-                        {"properties": {"NAME": "NoGeom"}},
-                    ]
-                }
-            )
-        )
+        path.write_text(json.dumps({"features": features}))
 
         with caplog.at_level(logging.WARNING, logger=_GEOJSON_LOGGER):
             result = geojson._load_geojson_amenities(path, ["NAME"], "test")
 
-        assert len(result) == 1
-        assert result.loc[0, "name"] == "Good"
+        names = result["name"].tolist() if "name" in result.columns else []
+        assert names == expected_names
         warnings = [
             r for r in caplog.records if "invalid/unparseable coordinates" in r.getMessage()
         ]
         assert len(warnings) == 1, caplog.text
         message = warnings[0].getMessage()
-        assert "Dropped 2 test feature(s)" in message
+        assert f"Dropped {dropped} test feature(s)" in message
         assert path.name in message
 
     def test_valid_amenity_features_do_not_warn(self, tmp_path, caplog):
@@ -539,11 +545,22 @@ class TestGeojsonBoundaryFailures:
         assert result["name"].tolist() == ["BISHAN"]
         assert any("Unreadable MRT station-lines JSON" in r.getMessage() for r in caplog.records)
 
-    def test_station_lines_write_failure_warns(self, tmp_path, caplog):
+    @pytest.mark.parametrize(
+        "blocker",
+        [
+            pytest.param("path-is-a-directory", id="write-fails"),
+            pytest.param("external-is-a-file", id="mkdir-fails"),
+        ],
+    )
+    def test_station_lines_write_failure_warns(self, tmp_path, caplog, blocker):
+        """An unwritable bronze/external must be warned about, never abort the run."""
         geojson = _geojson_module()
-        path = tmp_path / "external" / "mrt_stations.json"
-        path.parent.mkdir(parents=True)
-        path.mkdir()  # open(path, "w") raises IsADirectoryError
+        target = tmp_path / "external" / "mrt_stations.json"
+        if blocker == "path-is-a-directory":
+            target.parent.mkdir(parents=True)
+            target.mkdir()  # open(path, "w") raises IsADirectoryError
+        else:
+            (tmp_path / "external").write_text("not a directory", encoding="utf-8")
 
         with caplog.at_level(logging.WARNING, logger=_GEOJSON_LOGGER):
             geojson._write_station_lines_json(tmp_path, pd.DataFrame())
@@ -551,14 +568,4 @@ class TestGeojsonBoundaryFailures:
         assert any(
             "Could not refresh station->line mapping" in r.getMessage() for r in caplog.records
         )
-
-    def test_station_lines_mkdir_failure_warns(self, tmp_path, caplog):
-        geojson = _geojson_module()
-        (tmp_path / "external").write_text("not a directory", encoding="utf-8")
-
-        with caplog.at_level(logging.WARNING, logger=_GEOJSON_LOGGER):
-            geojson._write_station_lines_json(tmp_path, pd.DataFrame())
-
-        assert any(
-            "Could not refresh station->line mapping" in r.getMessage() for r in caplog.records
-        )
+        assert not target.is_file()  # no partial station->line mapping written

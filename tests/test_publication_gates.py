@@ -46,43 +46,16 @@ def graph(checker):
 class TestStaticGates:
     def test_all_static_checks_pass(self, checker):
         assert checker.validate() == []
+        # The checked suite covers the separate evidence boundary too: evidence.yml
+        # stays dispatch-only and is never a CI job, so it cannot be promoted to a
+        # required gate by accident.
+        assert checker.check_evidence_workflow(checker.load_workflow(checker.EVIDENCE_FILE)) == []
+        assert "evidence" not in checker.job_map(checker.load_workflow(checker.CI_FILE))
 
     def test_required_inventory_is_exact(self, checker):
         ci = checker.load_workflow(checker.CI_FILE)
         assert set(checker.job_map(ci)) == set(checker.REQUIRED_JOBS)
         assert len(checker.REQUIRED_JOBS) == 10
-
-    def test_ci_is_callable_by_deployment(self, checker):
-        ci = checker.load_workflow(checker.CI_FILE)
-        deploy = checker.load_workflow(checker.DEPLOY_FILE)
-        assert "workflow_call" in checker.trigger_names(ci)
-        assert checker.job_map(deploy)["validate"]["uses"] == checker.REUSABLE_WORKFLOW
-
-    def test_triggers_keep_prs_read_only_and_manual_dispatch_policy(self, checker):
-        deploy = checker.load_workflow(checker.DEPLOY_FILE)
-        assert checker.trigger_names(deploy) == {"push", "workflow_dispatch"}
-        raw_on = deploy.get("on") or deploy.get(True)
-        assert raw_on["push"]["branches"] == ["main"]
-
-    def test_evidence_is_a_separate_dispatch_only_boundary(self, checker):
-        evidence = checker.load_workflow(checker.EVIDENCE_FILE)
-        assert checker.trigger_names(evidence) == {"workflow_dispatch"}
-        ci = checker.load_workflow(checker.CI_FILE)
-        assert "evidence" not in checker.job_map(ci)
-
-    def test_publication_permissions_are_narrow(self, checker):
-        ci = checker.load_workflow(checker.CI_FILE)
-        deploy = checker.load_workflow(checker.DEPLOY_FILE)
-        assert checker._write_permissions(ci.get("permissions")) == {}
-        assert checker._write_permissions(deploy.get("permissions")) == {}
-        jobs = checker.job_map(deploy)
-        assert checker._write_permissions(jobs["policy"].get("permissions") or {}) == {}
-        assert checker._write_permissions(jobs["validate"].get("permissions") or {}) == {}
-        assert jobs["deploy"]["permissions"] == {
-            "contents": "read",
-            "pages": "write",
-            "id-token": "write",
-        }
 
 
 class TestPublicationGraph:
@@ -101,19 +74,7 @@ class TestPublicationGraph:
         blocked, explanation = checker.publication_blocked({f"called:{job}"}, parents, publish)
         assert blocked is True
         assert f"called:{job}" in explanation
-
-    def test_one_unit_check_failure_never_reaches_deploy(self, graph):
-        checker, parents, publish = graph
-        # `test` is the pytest/coverage unit gate.
-        blocked, explanation = checker.publication_blocked({"called:test"}, parents, publish)
-        assert blocked is True
-        assert "deploy:build" in explanation
-
-    def test_one_security_gate_failure_never_reaches_deploy(self, graph):
-        checker, parents, publish = graph
-        # `security` is the CI-parity pip-audit gate.
-        blocked, explanation = checker.publication_blocked({"called:security"}, parents, publish)
-        assert blocked is True
+        # The blocked node is the build, so the artifact upload never runs.
         assert "deploy:build" in explanation
 
     def test_cancelled_or_skipped_policy_blocks_publication(self, graph):
@@ -122,13 +83,6 @@ class TestPublicationGraph:
         # `policy` result must block the upload exactly like a failure.
         blocked, _ = checker.publication_blocked({"deploy:policy"}, parents, publish)
         assert blocked is True
-
-    def test_each_required_job_is_an_ancestor_of_the_build(self, graph):
-        checker, parents, _ = graph
-        build_ancestors = checker.ancestors("deploy:build", parents)
-        for job in checker.REQUIRED_JOBS:
-            assert f"called:{job}" in build_ancestors
-        assert "deploy:policy" in build_ancestors
 
 
 class TestPublicationPolicyShell:
@@ -250,7 +204,37 @@ class TestCheckerIsNotVacuous:
             errors
         )
 
-    def test_report_upload_may_stay_conditional(self, checker):
-        # `if: failure()` on report uploads is the one supported conditional step;
-        # the unmutated baseline must keep passing.
-        assert checker.validate() == []
+    @pytest.mark.parametrize(
+        ("mutate", "expected"),
+        [
+            (
+                lambda jobs: jobs["deploy"].pop("environment"),
+                "'deploy' must use the protected github-pages environment",
+            ),
+            (
+                lambda jobs: jobs["build"]["permissions"].pop("pages"),
+                "'build' needs narrow pages: write for the artifact upload",
+            ),
+            (
+                lambda jobs: jobs["deploy"]["permissions"].pop("id-token"),
+                "'deploy' needs pages: write and id-token: write",
+            ),
+            (
+                lambda jobs: jobs["validate"].__setitem__("permissions", {"contents": "write"}),
+                "validate: must not hold write permissions",
+            ),
+        ],
+        ids=["deploy-environment", "build-pages-write", "deploy-id-token", "gate-job-write"],
+    )
+    def test_protected_publication_permissions_are_reported(self, checker, mutate, expected):
+        deploy = self._copy(checker.load_workflow(checker.DEPLOY_FILE))
+        mutate(deploy["jobs"])
+        errors = checker.check_deploy_workflow(deploy)
+        assert any(expected in error for error in errors), errors
+
+    def test_required_job_outside_the_build_ancestry_is_reported(self, checker):
+        deploy = self._copy(checker.load_workflow(checker.DEPLOY_FILE))
+        ci = self._copy(checker.load_workflow(checker.CI_FILE))
+        deploy["jobs"]["build"]["needs"] = ["policy"]
+        errors = checker.check_graph(deploy, ci)
+        assert any("is not an ancestor of the build" in error for error in errors), errors

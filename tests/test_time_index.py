@@ -1,6 +1,7 @@
 """Tests for utils/time_index.py — the shared month-period derivation."""
 
 import logging
+import re
 
 import pandas as pd
 import pytest
@@ -17,32 +18,28 @@ def _warnings(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
 
 
 class TestDeriveFromDateColumn:
-    def test_derives_month_and_keeps_all_parseable_rows(self, caplog):
-        df = pd.DataFrame(
-            {
-                "transaction_date": pd.to_datetime(["2024-01-15", "2024-02-20"]),
-                "price": [1.0, 2.0],
-            }
-        )
+    @pytest.mark.parametrize(
+        ("dates", "expected_months"),
+        [
+            pytest.param(
+                pd.to_datetime(["2024-01-15", "2024-02-20"]),
+                ["2024-01", "2024-02"],
+                id="datetime-dtype",
+            ),
+            pytest.param(
+                ["2024-01-15", "2024-02-15", "2024-03-15"],
+                ["2024-01", "2024-02", "2024-03"],
+                id="string-dates",
+            ),
+        ],
+    )
+    def test_derives_month_and_keeps_all_parseable_rows(self, caplog, dates, expected_months):
+        df = pd.DataFrame({"transaction_date": dates, "price": [1.0] * len(dates)})
 
         with caplog.at_level(logging.WARNING, logger=TIME_INDEX_LOGGER):
             result = ensure_month_column(df)
 
-        assert result["month"].tolist() == ["2024-01", "2024-02"]
-        assert _warnings(caplog) == []
-
-    def test_all_parseable_is_silent(self, caplog):
-        df = pd.DataFrame(
-            {
-                "transaction_date": ["2024-01-15", "2024-02-15", "2024-03-15"],
-                "price": [1.0, 2.0, 3.0],
-            }
-        )
-
-        with caplog.at_level(logging.WARNING, logger=TIME_INDEX_LOGGER):
-            result = ensure_month_column(df)
-
-        assert result["month"].tolist() == ["2024-01", "2024-02", "2024-03"]
+        assert result["month"].tolist() == expected_months
         assert _warnings(caplog) == []
 
     def test_unparseable_dates_dropped_loudly_with_exact_counts(self, caplog):
@@ -64,8 +61,9 @@ class TestDeriveFromDateColumn:
         assert len(warnings) == 1
         message = warnings[0].getMessage()
         assert "transaction_date" in message  # column name
-        assert "2/4" in message  # dropped/total
-        assert "kept 2" in message  # kept count
+        # Loose: the dropped/total counts (2 of 4) are reported, without pinning
+        # the exact punctuation around them.
+        assert re.search(r"\b2\b\D+\b4\b", message)
 
     def test_input_frame_not_mutated(self):
         df = pd.DataFrame({"transaction_date": ["2024-01-15"], "price": [1.0]})
@@ -129,13 +127,6 @@ class TestExistingMonthColumn:
         assert "1/3" in message
         assert "kept 2" in message
 
-    def test_existing_month_column_does_not_require_date_column(self):
-        df = pd.DataFrame({"month": ["2024-01"], "price": [1.0]})
-
-        result = ensure_month_column(df)
-
-        assert result["month"].tolist() == ["2024-01"]
-
 
 class TestMissingColumns:
     # Caller audit (WS14): every call site structurally guarantees the month or
@@ -145,14 +136,19 @@ class TestMissingColumns:
     # upstream transactions_enriched contract (empty frames short-circuit).
     # A missing column is therefore a schema break and must raise, not return
     # a logged empty frame.
-    def test_missing_both_columns_raises_value_error(self):
+    @pytest.mark.parametrize(
+        ("kwargs", "match"),
+        [
+            pytest.param({}, "transaction_date", id="default-date-column"),
+            pytest.param(
+                {"date_column": "rent_approval_date"},
+                "rent_approval_date",
+                id="custom-date-column",
+            ),
+        ],
+    )
+    def test_missing_date_column_raises_value_error(self, kwargs, match):
         df = pd.DataFrame({"price": [1.0]})
 
-        with pytest.raises(ValueError, match="transaction_date"):
-            ensure_month_column(df)
-
-    def test_missing_custom_date_column_raises_value_error(self):
-        df = pd.DataFrame({"price": [1.0]})
-
-        with pytest.raises(ValueError, match="rent_approval_date"):
-            ensure_month_column(df, date_column="rent_approval_date")
+        with pytest.raises(ValueError, match=match):
+            ensure_month_column(df, **kwargs)

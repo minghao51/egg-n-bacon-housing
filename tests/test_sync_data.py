@@ -178,18 +178,25 @@ class TestDownload:
 
 class TestVerify:
     def test_summary_across_prefixes(self, sync, tmp_path, monkeypatch, fake_s3, capsys):
+        # verify() reports by printing only (it returns None), so the printed
+        # report IS the observable surface here.
         manual = tmp_path / "manual"
         (manual / "csv").mkdir(parents=True)
         (manual / "csv" / "keep.csv").write_bytes(b"k" * 50)
         cache = tmp_path / "cache"
         cache.mkdir()
         (cache / "local_only.parquet").write_bytes(b"z" * 50)
+        # Equal size, different bytes: size mode cannot see this, so it must still
+        # refuse to imply content equality.
+        (cache / "divergent.parquet").write_bytes(b"a" * 50)
         monkeypatch.setattr(sync, "MANUAL_DATA_DIR", manual)
         monkeypatch.setattr(sync, "CACHE_DIR", cache)
         fake_s3._keys = {
             "manual/csv/keep.csv": 50,  # OK
             "geocache/remote_only.parquet": 50,  # missing locally
+            "geocache/divergent.parquet": 50,  # equal size, different content
         }  # geocache/local_only.parquet -> missing in R2
+        fake_s3.contents["geocache/divergent.parquet"] = b"b" * 50
 
         sync.verify()
 
@@ -197,10 +204,13 @@ class TestVerify:
         assert "MISSING LOCALLY:  geocache/remote_only.parquet" in out
         assert "MISSING IN R2:    geocache/local_only.parquet" in out
         # Size equality is reported as SIZE-OK (CONTENT-UNVERIFIED), never "OK".
+        assert "SIZE-OK (CONTENT-UNVERIFIED): geocache/divergent.parquet" in out
         assert (
-            "Summary: 1 SIZE-OK (CONTENT-UNVERIFIED), 1 missing locally, "
+            "Summary: 2 SIZE-OK (CONTENT-UNVERIFIED), 1 missing locally, "
             "1 missing in R2, 0 rejected key(s)" in out
         )
+        # Size mode must never report the divergent bytes as a content verdict.
+        assert "CONTENT MISMATCH" not in out
         assert "0 size mismatches" not in out
         assert "Content was NOT compared" in out
 
@@ -223,13 +233,17 @@ class TestContainment:
             "manualx/evil.csv",  # prefix sibling (no trailing slash)
         ],
     )
+    @pytest.mark.parametrize("op", ["download", "verify"])
     def test_manual_unsafe_keys_rejected_without_download(
-        self, sync, tmp_path, monkeypatch, fake_s3, capsys, key
+        self, sync, tmp_path, monkeypatch, fake_s3, capsys, key, op
     ):
         manual = self._manual(sync, monkeypatch, tmp_path)
         fake_s3._keys = {key: 8}
 
-        sync.download(only="manual")
+        if op == "verify":
+            sync.verify(only="manual", check_content=True)
+        else:
+            sync.download(only="manual")
 
         out = capsys.readouterr().out
         assert fake_s3.downloaded == []
@@ -266,17 +280,6 @@ class TestContainment:
         assert fake_s3.downloaded == []
         assert "REJECTED KEY:" in out
         assert not (outside / "evil.txt").exists()
-
-    def test_verify_rejects_without_downloading(self, sync, tmp_path, monkeypatch, fake_s3, capsys):
-        manual = self._manual(sync, monkeypatch, tmp_path)
-        fake_s3._keys = {"manual/../escaped.txt": 8}
-
-        sync.verify(only="manual", check_content=True)
-
-        out = capsys.readouterr().out
-        assert fake_s3.downloaded == []
-        assert "REJECTED KEY:" in out
-        assert not (manual.parent / "escaped.txt").exists()
 
 
 class TestContentDivergence:
@@ -327,19 +330,6 @@ class TestContentDivergence:
         out = capsys.readouterr().out
         assert "CONTENT MISMATCH: manual/csv/f.csv" in out
         assert "CONTENT-OK:       manual/csv/f.csv" not in out
-
-    def test_equal_size_different_content_is_not_size_ok_as_content(
-        self, sync, tmp_path, monkeypatch, fake_s3, capsys
-    ):
-        # Size mode cannot see this; it must still refuse to imply content equality.
-        self._setup(sync, tmp_path, monkeypatch, fake_s3, b"a" * 100, b"b" * 100)
-
-        sync.verify(only="manual")
-
-        out = capsys.readouterr().out
-        assert "SIZE-OK (CONTENT-UNVERIFIED)" in out
-        assert "0 size mismatches" not in out
-        assert "Content was NOT compared" in out
 
 
 class TestContentHashing:

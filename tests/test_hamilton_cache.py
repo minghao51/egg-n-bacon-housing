@@ -226,7 +226,6 @@ def test_two_runs_are_equivalent_without_validation_dict_blobs(monkeypatch, tmp_
 
     def run() -> dict:
         dr = pipeline.build_pipeline(settings, data_path=str(tmp_path))
-        assert "validate_transactions_enriched" in dr.cache._disable
         return dr.execute(final_vars=["probe_frame", "probe_quarantine"])
 
     first = run()

@@ -21,21 +21,21 @@ class TestHaversineDistance:
     def test_same_point_returns_zero(self):
         assert haversine_distance(1.3521, 103.8198, 1.3521, 103.8198) == pytest.approx(0.0, abs=1.0)
 
-    def test_known_distance_marina_bay_to_sentosa(self):
-        dist = haversine_distance(1.2816, 103.8636, 1.2494, 103.8303)
-        assert dist == pytest.approx(5150.0, rel=0.05)
-
-    def test_lat_first_signature(self):
-        zero_dist = haversine_distance(1.0, 103.0, 1.0, 103.0)
-        assert zero_dist == pytest.approx(0.0, abs=1.0)
+    @pytest.mark.parametrize(
+        ("point_a", "point_b", "expected_metres"),
+        [
+            ((1.2816, 103.8636), (1.2494, 103.8303), 5150.0),  # Marina Bay -> Sentosa
+            ((1.4708, 103.8198), (1.2025, 103.8198), 29900.0),  # Singapore N -> S span
+        ],
+        ids=["marina-bay-to-sentosa", "singapore-north-to-south"],
+    )
+    def test_known_distances_match_expected(self, point_a, point_b, expected_metres):
+        dist = haversine_distance(*point_a, *point_b)
+        assert dist == pytest.approx(expected_metres, rel=0.05)
 
     def test_antipodal_distance(self):
         dist = haversine_distance(0, 0, 0, 180)
         assert dist == pytest.approx(20015115.0, rel=0.01)
-
-    def test_singapore_north_to_south(self):
-        dist = haversine_distance(1.4708, 103.8198, 1.2025, 103.8198)
-        assert dist == pytest.approx(29900.0, rel=0.05)
 
 
 class TestCalculateSchoolFeatures:
@@ -105,11 +105,6 @@ class TestCalculateSchoolFeatures:
                     for _, row in level_schools.iterrows()
                 )
                 assert result.iloc[int(prop["id"]) - 1][col] == pytest.approx(expected, rel=1e-6)
-
-    def test_nearest_school_distance_positive(self, school_data, property_data):
-        result = school_features.calculate_school_features(property_data, school_data)
-        for col in EXPECTED_DIST_COLUMNS:
-            assert (result[col] > 0).all()
 
     def test_duplicated_coordinates_get_identical_distances(self, school_data):
         """The unique-location mapping must fan results out to duplicate rows."""
@@ -401,15 +396,36 @@ class TestSecondaryPoolMoeLevelCodes:
     SECONDARY (S1-S5), SECONDARY (S1-S4), and MIXED LEVEL (S1-JC2), and
     tier names may be prefixes of directory names."""
 
-    def test_mixed_level_ip_school_counts_as_secondary_tier1(self):
-        # RAFFLES INSTITUTION: tier-1, MOE code MIXED LEVEL (S1-JC2).
+    @pytest.mark.parametrize(
+        ("school_name", "mainlevel_code", "tier_name", "ip_cutoff"),
+        [
+            # MOE code MIXED LEVEL (S1-JC2), tier name identical to the directory.
+            (
+                "RAFFLES INSTITUTION",
+                "MIXED LEVEL (S1-JC2)",
+                "RAFFLES INSTITUTION",
+                "4-6",
+            ),
+            # MOE code SECONDARY (S1-S4), tier name a PREFIX of the directory name.
+            (
+                "RAFFLES GIRLS' SCHOOL (SECONDARY)",
+                "SECONDARY (S1-S4)",
+                "RAFFLES GIRLS' SCHOOL",
+                "5-7",
+            ),
+        ],
+        ids=["mixed-level-s1-jc2", "secondary-s1-s4-prefix-tier"],
+    )
+    def test_mixed_level_ip_school_counts_as_secondary_tier1(
+        self, school_name, mainlevel_code, tier_name, ip_cutoff
+    ):
         schools = pd.DataFrame(
             [
                 {
-                    "school_name": "RAFFLES INSTITUTION",
+                    "school_name": school_name,
                     "latitude": 1.3010,
                     "longitude": 103.850,
-                    "mainlevel_code": "MIXED LEVEL (S1-JC2)",
+                    "mainlevel_code": mainlevel_code,
                 },
                 {
                     "school_name": "NOBODY SECONDARY SCHOOL",
@@ -422,10 +438,10 @@ class TestSecondaryPoolMoeLevelCodes:
         tiers = pd.DataFrame(
             [
                 {
-                    "school_name": "RAFFLES INSTITUTION",
+                    "school_name": tier_name,
                     "track": "IP",
                     "tier": 1,
-                    "ip_cutoff_2026": "4-6",
+                    "ip_cutoff_2026": ip_cutoff,
                     "sap": "Yes",
                     "autonomous": "Yes",
                     "ip": "Yes",
@@ -445,43 +461,6 @@ class TestSecondaryPoolMoeLevelCodes:
             haversine_distance(1.300, 103.850, 1.3010, 103.850), rel=1e-3
         )
         # Its quality must flow into the blend (non-zero secondary score).
-        assert result.loc[0, "school_accessibility_score"] > 0
-
-    def test_s1_s4_school_counts_as_secondary(self):
-        schools = pd.DataFrame(
-            [
-                {
-                    "school_name": "RAFFLES GIRLS' SCHOOL (SECONDARY)",
-                    "latitude": 1.3010,
-                    "longitude": 103.850,
-                    "mainlevel_code": "SECONDARY (S1-S4)",
-                }
-            ]
-        )
-        tiers = pd.DataFrame(
-            [
-                {
-                    "school_name": "RAFFLES GIRLS' SCHOOL",  # prefix of directory name
-                    "track": "IP",
-                    "tier": 1,
-                    "ip_cutoff_2026": "5-7",
-                    "sap": "Yes",
-                    "autonomous": "No",
-                    "ip": "Yes",
-                    "awards": "",
-                }
-            ]
-        )
-        props = pd.DataFrame([{"lat": 1.300, "lon": 103.850}])
-
-        result = school_features.calculate_school_quality_features(
-            props, schools, pd.DataFrame(), tiers
-        )
-
-        assert result.loc[0, "nearest_top_secondary_school_dist"] == pytest.approx(
-            haversine_distance(1.300, 103.850, 1.3010, 103.850), rel=1e-3
-        )
-        # Prefix-matched tier-1 school contributes a non-zero blend score.
         assert result.loc[0, "school_accessibility_score"] > 0
 
     def test_prefix_fallback_quality_resolution(self):

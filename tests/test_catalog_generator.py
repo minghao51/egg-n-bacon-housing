@@ -6,6 +6,7 @@ and the merge_and_write output pipeline.
 
 import importlib.util
 import json
+import typing
 from pathlib import Path
 from typing import Annotated
 
@@ -45,21 +46,22 @@ def gen():
 class TestFormatAnnotation:
     """Test type annotation stringification."""
 
-    def test_strips_builtins_prefix(self, gen):
-        assert gen._format_annotation(int) == "int"
-
-    def test_strips_typing_prefix(self, gen):
-        result = gen._format_annotation(int | None)
-        assert "int" in result
-        assert "None" in result
-
-    def test_none_returns_any(self, gen):
-        assert gen._format_annotation(None) == "any"
-
-    def test_handles_union(self, gen):
-        result = gen._format_annotation(str | None)
-        assert "str" in result
-        assert "None" in result
+    @pytest.mark.parametrize(
+        ("annotation", "expected"),
+        [
+            pytest.param(int, "int", id="builtins-wrapper-stripped"),
+            pytest.param(None, "any", id="none-annotation-is-any"),
+            pytest.param(int | None, "int | None", id="union-keeps-both-members"),
+            pytest.param(str | None, "str | None", id="union-of-str-keeps-both-members"),
+            pytest.param(
+                typing.Optional[int],  # noqa: UP045 — deliberately exercises the typing prefix
+                "Optional[int]",
+                id="typing-prefix-stripped",
+            ),
+        ],
+    )
+    def test_annotation_is_rendered_without_module_prefix(self, gen, annotation, expected):
+        assert gen._format_annotation(annotation) == expected
 
 
 # ---------------------------------------------------------------------------
@@ -74,13 +76,12 @@ class TestIsNullable:
         class _M(BaseModel):
             x: int | None = None
 
-        assert gen._is_nullable(_M.model_fields["x"]) is True
-
-    def test_required_field_not_nullable(self, gen):
-        class _M(BaseModel):
+        class _Required(BaseModel):
             x: int
 
-        assert gen._is_nullable(_M.model_fields["x"]) is False
+        assert gen._is_nullable(_M.model_fields["x"]) is True
+        # A required field must never be published as nullable.
+        assert gen._is_nullable(_Required.model_fields["x"]) is False
 
     def test_default_none_is_nullable(self, gen):
         # The class-body form of this fixture (`x: int = Field(default=None)`)
@@ -101,23 +102,22 @@ class TestIsNullable:
 class TestExtractConstraints:
     """Test numeric constraint extraction from Annotated[Field]."""
 
-    def test_gt_constraint(self, gen):
-        class _M(BaseModel):
-            x: Annotated[float, Field(gt=0)]
+    @pytest.mark.parametrize(
+        ("annotation", "expected"),
+        [
+            pytest.param(Annotated[float, Field(gt=0)], {"gt": 0}, id="gt"),
+            pytest.param(
+                Annotated[float, Field(ge=-90, le=90)],
+                {"ge": -90, "le": 90},
+                id="ge-and-le",
+            ),
+            pytest.param(str, {}, id="unconstrained-field"),
+        ],
+    )
+    def test_constraints_extracted_from_annotated_field(self, gen, annotation, expected):
+        model = create_model("_M", x=(annotation, ...))
 
-        assert gen._extract_constraints(_M.model_fields["x"]) == {"gt": 0}
-
-    def test_ge_le_constraints(self, gen):
-        class _M(BaseModel):
-            x: Annotated[float, Field(ge=-90, le=90)]
-
-        assert gen._extract_constraints(_M.model_fields["x"]) == {"ge": -90, "le": 90}
-
-    def test_no_constraints(self, gen):
-        class _M(BaseModel):
-            x: str
-
-        assert gen._extract_constraints(_M.model_fields["x"]) == {}
+        assert gen._extract_constraints(model.model_fields["x"]) == expected
 
 
 # ---------------------------------------------------------------------------
@@ -128,23 +128,18 @@ class TestExtractConstraints:
 class TestFormatDefault:
     """Test default value formatting."""
 
-    def test_required_field(self, gen):
-        class _M(BaseModel):
-            x: int
+    @pytest.mark.parametrize(
+        ("annotation", "default", "expected"),
+        [
+            pytest.param(int, ..., "required", id="required"),
+            pytest.param(int, 42, "42", id="explicit-default"),
+            pytest.param(int | None, None, "None", id="none-default"),
+        ],
+    )
+    def test_default_is_rendered(self, gen, annotation, default, expected):
+        model = create_model("_M", x=(annotation, default))
 
-        assert gen._format_default(_M.model_fields["x"]) == "required"
-
-    def test_explicit_default(self, gen):
-        class _M(BaseModel):
-            x: int = 42
-
-        assert gen._format_default(_M.model_fields["x"]) == "42"
-
-    def test_none_default(self, gen):
-        class _M(BaseModel):
-            x: int | None = None
-
-        assert gen._format_default(_M.model_fields["x"]) == "None"
+        assert gen._format_default(model.model_fields["x"]) == expected
 
 
 # ---------------------------------------------------------------------------
@@ -155,35 +150,29 @@ class TestFormatDefault:
 class TestInferLayer:
     """Test medallion layer inference by naming convention."""
 
-    def test_raw_prefix_is_bronze(self, gen):
-        assert gen._infer_layer("raw_hdb_resale", {}) == "bronze"
-
-    def test_external_prefix_is_bronze(self, gen):
-        assert gen._infer_layer("external__macro", {}) == "bronze"
-
-    def test_cleaned_prefix_is_silver(self, gen):
-        assert gen._infer_layer("cleaned_hdb", {}) == "silver"
-
-    def test_geo_prefix_is_silver(self, gen):
-        assert gen._infer_layer("geocoded_properties", {}) == "silver"
-
-    def test_validated_is_silver(self, gen):
-        assert gen._infer_layer("hdb_validated", {}) == "silver"
-
-    def test_gold_dataset_names(self, gen):
-        for name in ("location_dim", "rental_yield", "transactions_enriched"):
-            assert gen._infer_layer(name, {}) == "gold"
-
-    def test_platinum_dataset_names(self, gen):
-        for name in ("unified_dataset", "pa_monthly_metrics", "appreciation_hotspots"):
-            assert gen._infer_layer(name, {}) == "platinum"
+    @pytest.mark.parametrize(
+        ("name", "expected"),
+        [
+            pytest.param("raw_hdb_resale", "bronze", id="raw-prefix"),
+            pytest.param("external__macro", "bronze", id="external-prefix"),
+            pytest.param("cleaned_hdb", "silver", id="cleaned-prefix"),
+            pytest.param("geocoded_properties", "silver", id="geo-prefix"),
+            pytest.param("hdb_validated", "silver", id="validated-suffix"),
+            pytest.param("location_dim", "gold", id="gold-location-dim"),
+            pytest.param("rental_yield", "gold", id="gold-rental-yield"),
+            pytest.param("transactions_enriched", "gold", id="gold-transactions-enriched"),
+            pytest.param("unified_dataset", "platinum", id="platinum-unified"),
+            pytest.param("pa_monthly_metrics", "platinum", id="platinum-pa-monthly"),
+            pytest.param("appreciation_hotspots", "platinum", id="platinum-hotspots"),
+            pytest.param("mystery_dataset", "bronze", id="unknown-defaults-to-bronze"),
+        ],
+    )
+    def test_layer_inferred_from_name(self, gen, name, expected):
+        assert gen._infer_layer(name, {}) == expected
 
     def test_parquet_anchor_takes_precedence(self, gen):
         """If a dataset is already anchored in dataset_layers, use that."""
         assert gen._infer_layer("raw_hdb", {"raw_hdb": "silver"}) == "silver"
-
-    def test_unknown_defaults_to_bronze(self, gen):
-        assert gen._infer_layer("mystery_dataset", {}) == "bronze"
 
 
 # ---------------------------------------------------------------------------
@@ -213,13 +202,8 @@ class TestDiscoverCatalogModels:
         models = gen._discover_catalog_models()
         ids = {m.catalog_dataset_id for m in models}
         assert ids == self.EXPECTED_IDS
-
-    def test_each_model_is_basemodel_subclass(self, gen):
-        from pydantic import BaseModel
-
-        models = gen._discover_catalog_models()
-        for m in models:
-            assert issubclass(m, BaseModel)
+        # Every discovered dataset also gets a schema block in the catalog.
+        assert set(gen.collect_schema_info().keys()) == self.EXPECTED_IDS
 
 
 # ---------------------------------------------------------------------------
@@ -230,21 +214,16 @@ class TestDiscoverCatalogModels:
 class TestCollectSchemaInfo:
     """Test full schema collection via auto-discovery."""
 
-    def test_returns_all_tagged_datasets(self, gen):
-        info = gen.collect_schema_info()
-        assert set(info.keys()) == TestDiscoverCatalogModels.EXPECTED_IDS
-
-    def test_each_entry_has_model_and_fields(self, gen):
-        info = gen.collect_schema_info()
-        for dataset_name, entry in info.items():
-            assert "model" in entry
-            assert "doc" in entry
-            assert "fields" in entry
-            assert isinstance(entry["fields"], dict)
-            assert len(entry["fields"]) > 0
-
     def test_field_info_shape(self, gen):
         info = gen.collect_schema_info()
+
+        # Every entry carries its model, doc and a non-empty field dict.
+        for dataset_name, entry in info.items():
+            assert entry["model"], dataset_name
+            assert isinstance(entry["doc"], str), dataset_name
+            assert isinstance(entry["fields"], dict), dataset_name
+            assert len(entry["fields"]) > 0, dataset_name
+
         # Spot-check hdb_validated
         hdb = info["hdb_validated"]
         assert hdb["model"] == "HCleanHDBTransaction"

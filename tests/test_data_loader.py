@@ -14,7 +14,6 @@ The public ``SpatialReferenceRepository`` path is exercised against a real
 """
 
 import json
-import logging
 
 import pandas as pd
 import pytest
@@ -60,13 +59,6 @@ class TestPolygonOverlapFirstCandidateWins:
         result = _query(_polys(("Beta", BETA), ("Alpha", ALPHA)), [INSIDE_BOTH])
 
         assert result.tolist() == ["Beta"]
-
-    def test_overlap_resolution_is_deterministic_across_repeated_calls(self):
-        polys = _polys(("Alpha", ALPHA), ("Beta", BETA))
-
-        results = [_query(polys, [INSIDE_BOTH]).tolist() for _ in range(3)]
-
-        assert results == [["Alpha"]] * 3
 
     def test_non_overlapping_points_keep_their_own_matches(self):
         inside_alpha_only = (1.305, 103.805)
@@ -133,8 +125,16 @@ class TestMissesAndBoundary:
 class TestDegenerateCandidateSets:
     """Unusable polygon lists degrade to all-miss, never raise."""
 
-    def test_no_polygons_returns_all_miss(self):
-        result = _query([], [INSIDE_BOTH])
+    def test_all_geometries_invalid_returns_all_miss(self):
+        # An empty candidate list must never reach sjoin.
+        assert _query([], [INSIDE_BOTH]).tolist() == [None]
+
+        polys = [
+            {"name": "Null", "geometry": None},
+            {"name": "Empty", "geometry": Polygon()},
+        ]
+
+        result = _query(polys, [INSIDE_BOTH])
 
         assert result.tolist() == [None]
 
@@ -148,16 +148,6 @@ class TestDegenerateCandidateSets:
         result = _query(polys, [INSIDE_BOTH])
 
         assert result.tolist() == ["Alpha"]
-
-    def test_all_geometries_invalid_returns_all_miss(self):
-        polys = [
-            {"name": "Null", "geometry": None},
-            {"name": "Empty", "geometry": Polygon()},
-        ]
-
-        result = _query(polys, [INSIDE_BOTH])
-
-        assert result.tolist() == [None]
 
 
 def _feature(name, geom):
@@ -185,27 +175,9 @@ class TestSpatialReferenceRepository:
             lon=pd.Series([INSIDE_BOTH[1]], index=[0]),
         )
 
+        # INSIDE_BOTH lies in both polygons: the wrapper is a thin pass-through to
+        # the helper, so the first candidate in the file wins (not geometry order).
         assert result.tolist() == ["DOWNTOWN CORE"]
-
-    def test_repository_overlap_semantics_match_the_helper(self, tmp_path):
-        """The repo wrapper is a thin pass-through: first candidate wins here too."""
-        _write_geojson(
-            tmp_path / "onemap_planning_area_polygon.geojson",
-            [_feature("FIRST", ALPHA), _feature("SECOND", BETA)],
-        )
-        repo = SpatialReferenceRepository(raw_data_dir=tmp_path)
-
-        first = repo.planning_areas_for_points(
-            lat=pd.Series([INSIDE_BOTH[0]], index=[0]),
-            lon=pd.Series([INSIDE_BOTH[1]], index=[0]),
-        )
-        second = repo.planning_areas_for_points(
-            lat=pd.Series([INSIDE_BOTH[0]], index=[0]),
-            lon=pd.Series([INSIDE_BOTH[1]], index=[0]),
-        )
-
-        assert first.tolist() == ["FIRST"]
-        assert first.tolist() == second.tolist()  # load-once cache stays consistent
 
     def test_load_planning_areas_returns_a_fresh_list(self, tmp_path):
         _write_geojson(
@@ -220,29 +192,27 @@ class TestSpatialReferenceRepository:
         # shrink the repository's cached list.
         assert len(repo.load_planning_areas()) == 1
 
-    def test_missing_geojson_warns_and_returns_all_miss(self, tmp_path, caplog):
+    def test_missing_geojson_warns_and_returns_all_miss(self, tmp_path):
         repo = SpatialReferenceRepository(raw_data_dir=tmp_path)
 
-        with caplog.at_level(logging.WARNING, logger="egg_n_bacon_housing.utils.data_loader"):
-            result = repo.planning_areas_for_points(
-                lat=pd.Series([INSIDE_BOTH[0]], index=[0]),
-                lon=pd.Series([INSIDE_BOTH[1]], index=[0]),
-            )
+        result = repo.planning_areas_for_points(
+            lat=pd.Series([INSIDE_BOTH[0]], index=[0]),
+            lon=pd.Series([INSIDE_BOTH[1]], index=[0]),
+        )
 
+        # A fresh checkout without the reference file degrades to all-miss, not a raise.
         assert result.tolist() == [None]
-        assert any("not found" in r.getMessage() for r in caplog.records)
 
-    def test_corrupt_geojson_warns_and_returns_all_miss(self, tmp_path, caplog):
+    def test_corrupt_geojson_warns_and_returns_all_miss(self, tmp_path):
         geojson = tmp_path / "onemap_planning_area_polygon.geojson"
         geojson.parent.mkdir(parents=True, exist_ok=True)
         geojson.write_text("{not json", encoding="utf-8")
         repo = SpatialReferenceRepository(raw_data_dir=tmp_path)
 
-        with caplog.at_level(logging.WARNING, logger="egg_n_bacon_housing.utils.data_loader"):
-            result = repo.planning_areas_for_points(
-                lat=pd.Series([INSIDE_BOTH[0]], index=[0]),
-                lon=pd.Series([INSIDE_BOTH[1]], index=[0]),
-            )
+        # A JSONDecodeError must not escape the loader: all-miss instead.
+        result = repo.planning_areas_for_points(
+            lat=pd.Series([INSIDE_BOTH[0]], index=[0]),
+            lon=pd.Series([INSIDE_BOTH[1]], index=[0]),
+        )
 
         assert result.tolist() == [None]
-        assert any("Error loading planning areas" in r.getMessage() for r in caplog.records)

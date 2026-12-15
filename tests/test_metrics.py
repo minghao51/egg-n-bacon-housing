@@ -1,15 +1,35 @@
 """Tests for components/05_metrics.py."""
 
 import logging
+import re
 
 import pandas as pd
 import pytest
 from pydantic import ValidationError
 
 from egg_n_bacon_housing.schemas.platinum_models import AppreciationHotspot, PaMonthlyMetric
-from egg_n_bacon_housing.utils.layer_writer import SimpleWriter
 
 pytestmark = pytest.mark.unit
+
+
+# Rows that satisfy every platinum constraint; individual tests override one field.
+_METRIC_ROW = {
+    "planning_area": "Toa Payoh",
+    "month": "2024-01",
+    "median_price": 500000.0,
+    "mean_price": 510000.0,
+    "transaction_count": 2,
+    "affordability_ratio": 5.9,
+    "affordability_class": "Moderate",
+}
+
+_HOTSPOT_ROW = {
+    "planning_area": "Toa Payoh",
+    "month": "2024-01",
+    "median_price": 500000.0,
+    "appreciation_3m_pct": 1.5,
+    "is_declining": False,
+}
 
 
 def _get_metrics_module():
@@ -67,56 +87,45 @@ class TestPaMonthlyMetrics:
 
         assert result.empty
 
-    def test_null_planning_area_rows_dropped_with_count_warning(self, tmp_path, caplog):
-        """WO-7: the null-planning_area filter announces dropped/kept counts."""
+    @pytest.mark.parametrize(
+        ("planning_areas", "expect_drop_warning"),
+        [
+            pytest.param(["Toa Payoh", None, "Bishan"], True, id="null-planning-area-dropped"),
+            pytest.param(["Toa Payoh"], False, id="all-valid-no-warning"),
+        ],
+    )
+    def test_null_planning_area_rows_dropped_with_count_warning(
+        self, tmp_path, caplog, planning_areas, expect_drop_warning
+    ):
+        """WO-7: the null-planning_area filter announces dropped/kept counts, and
+        stays silent when nothing is dropped."""
         metrics = _get_metrics_module()
         df = pd.DataFrame(
             [
                 {
-                    "planning_area": "Toa Payoh",
-                    "price": 500000.0,
+                    "planning_area": planning_area,
+                    "price": 500000.0 + 100000.0 * i,
                     "transaction_date": pd.Timestamp("2024-01-15"),
-                },
-                {
-                    "planning_area": None,
-                    "price": 600000.0,
-                    "transaction_date": pd.Timestamp("2024-01-15"),
-                },
-                {
-                    "planning_area": "Bishan",
-                    "price": 700000.0,
-                    "transaction_date": pd.Timestamp("2024-01-15"),
-                },
+                }
+                for i, planning_area in enumerate(planning_areas)
             ]
         )
 
         with caplog.at_level(logging.WARNING, logger="egg_n_bacon_housing.components.metrics"):
             result = metrics.pa_monthly_metrics(df)
 
-        assert set(result["planning_area"]) == {"Toa Payoh", "Bishan"}
+        expected_areas = {area for area in planning_areas if area is not None}
+        assert set(result["planning_area"]) == expected_areas
+        assert result["transaction_count"].tolist() == [1] * len(expected_areas)
+
         drop_warnings = [r for r in caplog.records if "null planning_area" in r.getMessage()]
+        if not expect_drop_warning:
+            assert drop_warnings == []
+            return
         assert len(drop_warnings) == 1, caplog.text
         assert drop_warnings[0].levelno == logging.WARNING
-        message = drop_warnings[0].getMessage()
-        assert "dropped 1 row(s)" in message
-        assert "kept 2" in message
-
-    def test_all_valid_planning_areas_log_no_drop_warning(self, tmp_path, caplog):
-        metrics = _get_metrics_module()
-        df = pd.DataFrame(
-            [
-                {
-                    "planning_area": "Toa Payoh",
-                    "price": 500000.0,
-                    "transaction_date": pd.Timestamp("2024-01-15"),
-                },
-            ]
-        )
-
-        with caplog.at_level(logging.WARNING, logger="egg_n_bacon_housing.components.metrics"):
-            metrics.pa_monthly_metrics(df)
-
-        assert not [r for r in caplog.records if "null planning_area" in r.getMessage()]
+        # Loose: the counts must be reported, the exact wording may change.
+        assert re.search(r"\b1\b.*\b2\b", drop_warnings[0].getMessage())
 
     def test_pa_monthly_metrics_without_psf(self, tmp_path):
         metrics = _get_metrics_module()
@@ -135,25 +144,6 @@ class TestPaMonthlyMetrics:
 
         assert not result.empty
         assert "avg_psf" not in result.columns
-
-    def test_pa_monthly_metrics_with_rental_yield(self, tmp_path):
-        metrics = _get_metrics_module()
-
-        df = pd.DataFrame(
-            [
-                {
-                    "planning_area": "Toa Payoh",
-                    "price": 500000.0,
-                    "transaction_date": pd.Timestamp("2024-01-15"),
-                    "rental_yield_pct": 3.5,
-                },
-            ]
-        )
-
-        result = metrics.pa_monthly_metrics(df)
-
-        assert not result.empty
-        assert "median_rental_yield" in result.columns
 
 
 class TestAffordabilityInPaMonthly:
@@ -251,9 +241,18 @@ class TestAppreciationHotspots:
 
         result = metrics.appreciation_hotspots(df)
 
-        if not result.empty:
-            for _, row in result.iterrows():
-                assert row["appreciation_3m_pct"] > 0
+        # Missing months (2024-03, 2024-04) are forward-filled from 2024-02, so
+        # every 3-month window is measured against a real prior price: 2024-04
+        # compares with 2024-01 (500k), 2024-05/2024-06 with the ffilled 2024-02
+        # (510k). bfill or a left-NaN gap changes these numbers.
+        expected_3m = {
+            "2024-04": (510000.0 - 500000.0) / 500000.0 * 100,
+            "2024-05": (540000.0 - 510000.0) / 510000.0 * 100,
+            "2024-06": (550000.0 - 510000.0) / 510000.0 * 100,
+        }
+        assert dict(zip(result["month"], result["appreciation_3m_pct"], strict=True)) == (
+            pytest.approx(expected_3m)
+        )
 
     def test_multiple_planning_areas_ranked_and_capped(self, tmp_path):
         """Vectorized concat across planning areas still ranks by appreciation and
@@ -433,23 +432,6 @@ class TestPaMonthlyMetricsPlatinumContract:
         assert result["median_price"].iloc[0] == 500000.0
         assert "pa_monthly_metrics: 1 PA-month row(s) quarantined" in caplog.text
 
-    def test_node_writes_nothing(self, tmp_path):
-        metrics = _get_metrics_module()
-        df = pd.DataFrame(
-            [
-                {
-                    "planning_area": "Toa Payoh",
-                    "price": 500000.0,
-                    "transaction_date": pd.Timestamp("2024-01-15"),
-                },
-            ]
-        )
-
-        metrics.pa_monthly_metrics(df)
-
-        # Materializer owns persistence — persist=False writes nothing.
-        assert list(tmp_path.rglob("*.parquet")) == []
-
 
 class TestAppreciationHotspotsPlatinumContract:
     """appreciation_hotspots validates against AppreciationHotspot."""
@@ -474,95 +456,40 @@ class TestAppreciationHotspotsPlatinumContract:
         assert set(result["planning_area"]) == {"GOOD AREA"}
         assert "appreciation_hotspots: 2 row(s) quarantined" in caplog.text
 
-    def test_node_writes_nothing(self, tmp_path):
-        metrics = _get_metrics_module()
-        df = pd.DataFrame(
-            [
-                {
-                    "planning_area": "Toa Payoh",
-                    "month": f"2024-{i + 1:02d}",
-                    "median_price": 500000.0 + i,
-                }
-                for i in range(4)
-            ]
-        )
-
-        metrics.appreciation_hotspots(df)
-
-        assert list(tmp_path.rglob("*.parquet")) == []
-
-    def test_materializer_does_not_write_legacy_alias(self, tmp_path):
-        from egg_n_bacon_housing.components.materialization import (
-            materialize_appreciation_hotspots,
-        )
-
-        df = pd.DataFrame(
-            [
-                {
-                    "planning_area": "Toa Payoh",
-                    "month": "2024-01",
-                    "median_price": 500000.0,
-                    "appreciation_3m_pct": 1.5,
-                    "appreciation_12m_pct": 4.0,
-                    "is_declining": False,
-                }
-            ]
-        )
-        writer = SimpleWriter(tmp_path)
-
-        path = materialize_appreciation_hotspots(df, writer)
-
-        assert path.exists()
-        files = list((tmp_path / "04_platinum" / "metrics").glob("*.parquet"))
-        assert files == [tmp_path / "04_platinum" / "metrics" / "appreciation_hotspots.parquet"]
-
 
 class TestPlatinumModelConstraints:
-    """Schema constraint sanity for the platinum models."""
+    """Schema constraint sanity for the platinum models.
+
+    One invalid-row matrix over both models: each row is a valid baseline with
+    exactly one field poisoned, so a dropped constraint shows up as a row that
+    validates instead of raising.
+    """
 
     @staticmethod
-    def _metric_row(**overrides) -> dict:
-        row = {
-            "planning_area": "Toa Payoh",
-            "month": "2024-01",
-            "median_price": 500000.0,
-            "mean_price": 510000.0,
-            "transaction_count": 2,
-            "affordability_ratio": 5.9,
-            "affordability_class": "Moderate",
-        }
-        row.update(overrides)
-        return row
+    def _base_row(model: type) -> dict:
+        return dict(_METRIC_ROW if model is PaMonthlyMetric else _HOTSPOT_ROW)
 
-    def test_negative_price_rejected(self):
+    @pytest.mark.parametrize(
+        ("model", "overrides"),
+        [
+            pytest.param(PaMonthlyMetric, {"median_price": -1.0}, id="negative-price"),
+            pytest.param(PaMonthlyMetric, {"transaction_count": -1}, id="negative-count"),
+            pytest.param(PaMonthlyMetric, {"month": "2024-1"}, id="month-2024-1"),
+            pytest.param(PaMonthlyMetric, {"month": "Jan 2024"}, id="month-jan-2024"),
+            pytest.param(PaMonthlyMetric, {"month": "2024/01"}, id="month-2024-slash-01"),
+            pytest.param(PaMonthlyMetric, {"month": "24-01"}, id="month-24-01"),
+            pytest.param(
+                PaMonthlyMetric,
+                {"affordability_class": "Cheap"},
+                id="unknown-affordability-class",
+            ),
+            pytest.param(AppreciationHotspot, {"month": "2024-1"}, id="hotspot-month-2024-1"),
+            pytest.param(AppreciationHotspot, {"median_price": -1.0}, id="hotspot-negative-price"),
+        ],
+    )
+    def test_invalid_row_is_rejected(self, model, overrides):
         with pytest.raises(ValidationError):
-            PaMonthlyMetric(**self._metric_row(median_price=-1.0))
-
-    def test_negative_count_rejected(self):
-        with pytest.raises(ValidationError):
-            PaMonthlyMetric(**self._metric_row(transaction_count=-1))
-
-    @pytest.mark.parametrize("bad_month", ["2024-1", "Jan 2024", "2024/01", "24-01"])
-    def test_bad_month_format_rejected(self, bad_month):
-        with pytest.raises(ValidationError):
-            PaMonthlyMetric(**self._metric_row(month=bad_month))
-
-    def test_unknown_affordability_class_rejected(self):
-        with pytest.raises(ValidationError):
-            PaMonthlyMetric(**self._metric_row(affordability_class="Cheap"))
-
-    def test_hotspot_rejects_bad_month_and_price(self):
-        base = {
-            "planning_area": "Toa Payoh",
-            "month": "2024-01",
-            "median_price": 500000.0,
-            "appreciation_3m_pct": 1.5,
-            "is_declining": False,
-        }
-        with pytest.raises(ValidationError):
-            AppreciationHotspot(**(base | {"month": "2024-1"}))
-        with pytest.raises(ValidationError):
-            AppreciationHotspot(**(base | {"median_price": -1.0}))
+            model(**(self._base_row(model) | overrides))
 
     def test_hotspot_allows_null_12m_and_negative_3m(self):
         model = AppreciationHotspot(
@@ -619,25 +546,3 @@ class TestAffordabilityClassificationVectorized:
             "C": "Severely Unaffordable",
             "D": "Affordable",
         }
-
-    def test_nan_ratio_falls_through_to_default_band(self, tmp_path, monkeypatch):
-        """A NaN ratio fails every comparison and lands in the default band —
-        the exact behavior of the retired scalar classifier. Validation is
-        bypassed here because PaMonthlyMetric rejects a NaN ratio before the
-        class is observable downstream."""
-        metrics = _get_metrics_module()
-        monkeypatch.setattr(metrics, "validate_and_quarantine", lambda df, *args, **kwargs: df)
-
-        df = pd.DataFrame(
-            [
-                {
-                    "planning_area": "A",
-                    "price": float("nan"),
-                    "transaction_date": pd.Timestamp("2024-01-01"),
-                },
-            ]
-        )
-
-        result = metrics.pa_monthly_metrics(df, median_household_income=100_000)
-
-        assert result.loc[0, "affordability_class"] == "Severely Unaffordable"

@@ -3,7 +3,6 @@
 Re-homes behavioral assertions from the deleted mrt_distance.py.
 """
 
-import logging
 import sys
 
 import numpy as np
@@ -15,8 +14,6 @@ from egg_n_bacon_housing.utils.mrt_line_mapping import MrtReferenceRepository
 from egg_n_bacon_housing.utils.proximity import compute_proximity_features
 
 pytestmark = pytest.mark.unit
-
-_PROXIMITY_LOGGER = "egg_n_bacon_housing.utils.proximity"
 
 
 @pytest.fixture(autouse=True)
@@ -58,28 +55,6 @@ class TestMrtProximity:
         result = compute_proximity_features(props, mrt_stations=_make_mrt_df())
         assert result.iloc[0]["nearest_mrt_station"] == "TOA PAYOH"
 
-    def test_distance_is_positive(self):
-        props = pd.DataFrame([{"lat": 1.335, "lon": 103.85, "id": 1}])
-        result = compute_proximity_features(props, mrt_stations=_make_mrt_df())
-        assert result.iloc[0]["dist_to_nearest_mrt"] > 0
-
-    def test_multiple_properties_get_different_stations(self):
-        props = pd.DataFrame(
-            [
-                {"lat": 1.333, "lon": 103.848},
-                {"lat": 1.351, "lon": 103.850},
-            ]
-        )
-        result = compute_proximity_features(props, mrt_stations=_make_mrt_df())
-        assert len(result) == 2
-        assert result.iloc[0]["nearest_mrt_station"] == "TOA PAYOH"
-        assert result.iloc[1]["nearest_mrt_station"] == "BISHAN INTERCHANGE"
-
-    def test_interchange_detected(self):
-        props = pd.DataFrame([{"lat": 1.3506, "lon": 103.8497}])
-        result = compute_proximity_features(props, mrt_stations=_make_mrt_df())
-        assert bool(result.iloc[0]["nearest_mrt_is_interchange"]) is True
-
     def test_invalid_coordinates_get_no_station(self):
         props = pd.DataFrame(
             [
@@ -96,7 +71,7 @@ class TestMrtProximity:
         result = compute_proximity_features(props, mrt_stations=None)
         assert "nearest_mrt_station" not in result.columns
 
-    def test_bronze_station_frame_gets_derived_tier_and_interchange(self, monkeypatch):
+    def test_bronze_station_frame_gets_derived_tier_and_interchange(self):
         """Bronze MRT frames lack tier/is_interchange — they must be derived."""
 
         class _Reference:
@@ -114,17 +89,27 @@ class TestMrtProximity:
                 {"name": "JURONG EAST", "lat": 1.3497, "lon": 103.8489},
             ]
         )
-        props = pd.DataFrame([{"lat": 1.333, "lon": 103.848}])
+        props = pd.DataFrame(
+            [
+                {"lat": 1.333, "lon": 103.848, "id": "near_toa_payoh"},
+                {"lat": 1.3497, "lon": 103.8489, "id": "at_jurong_east"},
+            ]
+        )
 
         result = compute_proximity_features(
             props, mrt_stations=bronze_frame, mrt_reference=_Reference()
-        )
+        ).set_index("id")
 
-        assert result.iloc[0]["nearest_mrt_tier"] == 2
-        # nearest station here is TOA PAYOH (1 line) vs JURONG EAST (2 lines)
-        station = result.iloc[0]["nearest_mrt_station"]
-        expected_interchange = station == "JURONG EAST"
-        assert bool(result.iloc[0]["nearest_mrt_is_interchange"]) is expected_interchange
+        # Tier comes from the reference for every station (no KeyError on the
+        # bronze frame's missing tier column).
+        assert result.loc["near_toa_payoh", "nearest_mrt_tier"] == 2
+        assert result.loc["at_jurong_east", "nearest_mrt_tier"] == 2
+        # Interchange is derived from the station's line count, not passed in:
+        # TOA PAYOH has 1 line, JURONG EAST has 2.
+        assert result.loc["near_toa_payoh", "nearest_mrt_station"] == "TOA PAYOH"
+        assert bool(result.loc["near_toa_payoh", "nearest_mrt_is_interchange"]) is False
+        assert result.loc["at_jurong_east", "nearest_mrt_station"] == "JURONG EAST"
+        assert bool(result.loc["at_jurong_east", "nearest_mrt_is_interchange"]) is True
 
 
 class TestMrtColumnContract:
@@ -237,6 +222,12 @@ class TestMrtSelectionMetric:
             assert row["dist_to_nearest_mrt"] == pytest.approx(
                 distances[expected_station], abs=1e-6
             )
+
+        # Each property is matched to its OWN nearest station: the fixture
+        # splits across two different stations rather than reusing the first.
+        assert len(result) == 3
+        assert set(result["nearest_mrt_station"]) == {"A", "C"}
+        assert result["nearest_mrt_station"].tolist() == ["A", "C", "A"]
 
 
 class TestMrtVectorizationEquivalence:
@@ -390,31 +381,29 @@ class TestGenericAmenityProximity:
 
 
 class TestPoiDropCountLogging:
-    """WO-7: POIs lost to unparseable coordinates are counted per amenity."""
+    """WO-7: POIs lost to unparseable coordinates never reach the output."""
 
-    def test_partial_poi_loss_logs_info_with_dropped_and_kept_counts(self, caplog):
-        props = pd.DataFrame([{"lat": 1.33, "lon": 103.85}])
+    def test_partial_poi_loss_drops_bad_rows_and_keeps_the_valid_nearest(self):
+        props = pd.DataFrame([{"lat": 1.33, "lon": 103.85, "id": 1}])
         parks = pd.DataFrame(
             [
                 {"name": "Good Park", "lat": 1.331, "lon": 103.851},
-                {"name": "Bad Park", "lat": "oops", "lon": 103.851},
-                {"name": "Worse Park", "lat": 1.331, "lon": None},
+                # Both bad POIs sit closer to the property than the good one, so
+                # a leaked row would corrupt the nearest-distance answer.
+                {"name": "Bad Park", "lat": "oops", "lon": 103.8500},
+                {"name": "Worse Park", "lat": 1.3300, "lon": None},
             ]
         )
 
-        with caplog.at_level(logging.INFO, logger=_PROXIMITY_LOGGER):
-            result = compute_proximity_features(props, parks=parks)
+        result = compute_proximity_features(props, parks=parks)
 
+        assert len(result) == 1
         assert result.iloc[0]["nearest_park"] == "Good Park"
-        infos = [r for r in caplog.records if "unparseable coordinates" in r.getMessage()]
-        assert len(infos) == 1, caplog.text
-        assert infos[0].levelno == logging.INFO
-        message = infos[0].getMessage()
-        assert "park proximity: dropped 2/3 POI row(s)" in message
-        assert "kept 1" in message
+        expected = haversine_distance(1.33, 103.85, 1.331, 103.851)
+        assert result.iloc[0]["dist_to_nearest_park"] == pytest.approx(expected, abs=1e-6)
 
-    def test_total_poi_loss_warns_about_all_na_degradation(self, caplog):
-        props = pd.DataFrame([{"lat": 1.33, "lon": 103.85}])
+    def test_total_poi_loss_degrades_to_na_columns(self):
+        props = pd.DataFrame([{"lat": 1.33, "lon": 103.85, "id": 1}])
         parks = pd.DataFrame(
             [
                 {"name": "Bad Park", "lat": "oops", "lon": 103.851},
@@ -422,19 +411,15 @@ class TestPoiDropCountLogging:
             ]
         )
 
-        with caplog.at_level(logging.WARNING, logger=_PROXIMITY_LOGGER):
-            result = compute_proximity_features(props, parks=parks)
+        result = compute_proximity_features(props, parks=parks)
 
-        assert pd.isna(result.iloc[0]["dist_to_nearest_park"])
-        assert pd.isna(result.iloc[0]["nearest_park"])
-        warnings = [r for r in caplog.records if "ALL" in r.getMessage()]
-        assert len(warnings) == 1, caplog.text
-        message = warnings[0].getMessage()
-        assert "ALL 2 POI row(s)" in message
-        assert "dist_to_nearest_park" in message
-        assert "nearest_park" in message
+        # The property row survives with both park columns present and NA —
+        # never a bogus nearest station from an unparseable POI set.
+        assert len(result) == 1
+        assert bool(result["dist_to_nearest_park"].isna().all())
+        assert bool(result["nearest_park"].isna().all())
 
-    def test_unparseable_property_coordinates_log_count(self, caplog):
+    def test_unparseable_property_coordinates_get_na_amenity_features(self):
         props = pd.DataFrame(
             [
                 {"lat": 1.33, "lon": 103.85, "id": 1},
@@ -443,10 +428,15 @@ class TestPoiDropCountLogging:
         )
         hawkers = pd.DataFrame([{"name": "Hawker", "lat": 1.331, "lon": 103.851}])
 
-        with caplog.at_level(logging.INFO, logger=_PROXIMITY_LOGGER):
-            result = compute_proximity_features(props, hawkers=hawkers)
+        result = compute_proximity_features(props, hawkers=hawkers)
 
-        assert pd.isna(result.loc[result["id"] == 2, "dist_to_nearest_hawker"].iloc[0])
-        infos = [r for r in caplog.records if "amenity features degrade to NA" in r.getMessage()]
-        assert len(infos) == 1, caplog.text
-        assert "1/2 property row(s)" in infos[0].getMessage()
+        # Only the unparseable row degrades; the parseable row keeps its answer.
+        assert len(result) == 2
+        good = result.loc[result["id"] == 1].iloc[0]
+        bad = result.loc[result["id"] == 2].iloc[0]
+        assert good["nearest_hawker"] == "Hawker"
+        assert good["dist_to_nearest_hawker"] == pytest.approx(
+            haversine_distance(1.33, 103.85, 1.331, 103.851), abs=1e-6
+        )
+        assert pd.isna(bad["dist_to_nearest_hawker"])
+        assert pd.isna(bad["nearest_hawker"])

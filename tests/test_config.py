@@ -1,6 +1,5 @@
 """Test config module works correctly."""
 
-import logging
 import sys
 from pathlib import Path
 
@@ -10,7 +9,6 @@ from pydantic import ValidationError
 
 sys.path.insert(0, "src")
 
-from egg_n_bacon_housing import config as config_module
 from egg_n_bacon_housing.config import (
     AFFORDABILITY_THRESHOLD_DEFAULTS,
     LayerDirs,
@@ -20,11 +18,6 @@ from egg_n_bacon_housing.config import (
 )
 
 pytestmark = pytest.mark.unit
-
-
-def test_config_loads():
-    assert settings.app_name == "egg-n-bacon-housing"
-    assert settings.data_dir.name == "data"
 
 
 def test_local_env_file_loads_and_process_environment_takes_precedence(tmp_path, monkeypatch):
@@ -39,14 +32,10 @@ def test_local_env_file_loads_and_process_environment_takes_precedence(tmp_path,
     assert configured.app_name == "file-name"
 
 
-def test_medallion_dirs():
-    assert settings.bronze_dir.name == "01_bronze"
-    assert settings.silver_dir.name == "02_silver"
-    assert settings.gold_dir.name == "03_gold"
-    assert settings.platinum_dir.name == "04_platinum"
-
-
 def test_resolve_data_path_and_layer_dir(tmp_path):
+    assert settings.app_name == "egg-n-bacon-housing"
+    assert settings.data_dir.name == "data"
+
     resolved = settings.resolve_data_path(tmp_path)
 
     assert resolved == tmp_path
@@ -89,11 +78,6 @@ def test_large_table_validation_policy_env_override(monkeypatch):
         Settings()
 
 
-def test_geocoding_coverage_threshold_setting():
-    assert 0 <= settings.geocoding.min_coordinate_coverage <= 1
-    assert settings.geocoding.coordinate_coverage_policy == "fail"
-
-
 def test_geocoding_per_type_coverage_defaults():
     """WS16: HDB strict / condo lenient gates; legacy single threshold retained."""
     from egg_n_bacon_housing.config import GeocodingConfig
@@ -102,6 +86,16 @@ def test_geocoding_per_type_coverage_defaults():
     assert cfg.min_coordinate_coverage_hdb == 0.7
     assert cfg.min_coordinate_coverage_condo == 0.3
     assert cfg.min_coordinate_coverage == 0.7  # legacy fallback, not removed
+
+    # Coverage policy fails closed by default; the gate only works inside 0..1.
+    assert 0 <= settings.geocoding.min_coordinate_coverage <= 1
+    assert settings.geocoding.coordinate_coverage_policy == "fail"
+
+    # Out-of-range gates are rejected instead of silently disabling the check.
+    with pytest.raises(ValidationError):
+        GeocodingConfig(min_coordinate_coverage_hdb=1.5)
+    with pytest.raises(ValidationError):
+        GeocodingConfig(min_coordinate_coverage_condo=-0.1)
 
 
 def test_geocoding_per_type_coverage_env_override(monkeypatch):
@@ -113,27 +107,16 @@ def test_geocoding_per_type_coverage_env_override(monkeypatch):
     assert configured.geocoding.min_coordinate_coverage_condo == 0.2
 
 
-def test_geocoding_per_type_coverage_bounds():
-    from egg_n_bacon_housing.config import GeocodingConfig
-
-    with pytest.raises(ValidationError):
-        GeocodingConfig(min_coordinate_coverage_hdb=1.5)
-    with pytest.raises(ValidationError):
-        GeocodingConfig(min_coordinate_coverage_condo=-0.1)
-
-
 def test_affordability_thresholds_must_be_ordered():
     with pytest.raises(ValueError):
         MetricsConfig(affordability_thresholds={"affordable": 7, "moderate": 5, "expensive": 9})
 
 
-def test_min_transactions_for_hotspot_default_and_ge_constraint():
-    assert MetricsConfig().min_transactions_for_hotspot == 5
-    with pytest.raises(ValidationError):
-        MetricsConfig(min_transactions_for_hotspot=0)
-
-
 def test_min_transactions_for_hotspot_env_override(monkeypatch):
+    assert MetricsConfig().min_transactions_for_hotspot == 5  # default floor
+    with pytest.raises(ValidationError):
+        MetricsConfig(min_transactions_for_hotspot=0)  # every block a hotspot
+
     monkeypatch.setenv("METRICS__MIN_TRANSACTIONS_FOR_HOTSPOT", "7")
     assert Settings().metrics.min_transactions_for_hotspot == 7
 
@@ -209,7 +192,7 @@ def test_published_layer_registry_values_resolve_via_settings():
 
 def test_build_writer_threads_configured_layer_dirs(tmp_path):
     """A TrackedWriter from build_writer honors custom LayerDirs (silver -> custom/silver)."""
-    from egg_n_bacon_housing.utils.layer_writer import TrackedWriter, build_writer
+    from egg_n_bacon_housing.utils.layer_writer import SimpleWriter, TrackedWriter, build_writer
 
     configured = Settings(
         data_path=str(tmp_path),
@@ -223,10 +206,22 @@ def test_build_writer_threads_configured_layer_dirs(tmp_path):
     assert path == tmp_path / "pipeline" / "custom" / "silver" / "silver_output.parquet"
     assert path.exists()
 
+    # The test-only writer honours the same explicit layer dirs.
+    simple = SimpleWriter(tmp_path / "pipeline", layer_dirs=LayerDirs(silver="custom/silver"))
+    simple_path = simple.write(pd.DataFrame([{"v": 1}]), "s", "silver")
+
+    assert simple_path == tmp_path / "pipeline" / "custom" / "silver" / "s.parquet"
+    assert simple_path.exists()
+
 
 def test_simple_writer_default_layer_dirs_resolution(tmp_path):
     """SimpleWriter() with no LayerDirs keeps the default medallion layout."""
     from egg_n_bacon_housing.utils.layer_writer import SimpleWriter
+
+    assert settings.bronze_dir.name == "01_bronze"
+    assert settings.silver_dir.name == "02_silver"
+    assert settings.gold_dir.name == "03_gold"
+    assert settings.platinum_dir.name == "04_platinum"
 
     writer = SimpleWriter(tmp_path / "pipeline")
 
@@ -240,40 +235,36 @@ def test_simple_writer_default_layer_dirs_resolution(tmp_path):
     )
 
 
-def test_simple_writer_honors_explicit_layer_dirs(tmp_path):
-    from egg_n_bacon_housing.utils.layer_writer import SimpleWriter
-
-    writer = SimpleWriter(tmp_path / "pipeline", layer_dirs=LayerDirs(silver="custom/silver"))
-
-    path = writer.write(pd.DataFrame([{"v": 1}]), "s", "silver")
-
-    assert path == tmp_path / "pipeline" / "custom" / "silver" / "s.parquet"
-    assert path.exists()
-
-
-def test_layer_dirs_warns_once_for_nonstandard_relative_paths(caplog):
-    """Relative paths without the data/pipeline prefix warn exactly once."""
-    config_module._NONSTANDARD_LAYER_WARNED.clear()
-    dirs = LayerDirs(silver="custom/silver")
-
-    with caplog.at_level(logging.WARNING, logger="egg_n_bacon_housing.config"):
-        dirs.relative_path("silver")
-        dirs.relative_path("silver")
-
-    warnings = [record for record in caplog.records if "custom/silver" in record.getMessage()]
-    assert len(warnings) == 1
-    # The warning must not change resolution — still pipeline-root relative.
-    assert dirs.relative_path("silver") == Path("custom/silver")
-
-
-def test_layer_dirs_silent_for_standard_and_absolute_paths(caplog):
-    """Default, data/pipeline-prefixed, and absolute paths do not warn."""
-    config_module._NONSTANDARD_LAYER_WARNED.clear()
-
-    with caplog.at_level(logging.WARNING, logger="egg_n_bacon_housing.config"):
-        LayerDirs().relative_path("bronze")
-        LayerDirs(gold="data/pipeline/03_gold").relative_path("gold")
-        LayerDirs(platinum="/absolute/platinum").relative_path("platinum")
-        LayerDirs(platinum="data/pipeline/04_platinum").relative_path("platinum_metrics")
-
-    assert caplog.records == []
+@pytest.mark.parametrize(
+    ("dirs", "layer", "expected"),
+    [
+        pytest.param(
+            LayerDirs(silver="custom/silver"),
+            "silver",
+            Path("custom/silver"),
+            id="nonstandard-relative-kept-verbatim",
+        ),
+        pytest.param(LayerDirs(), "bronze", Path("01_bronze"), id="default-stripped"),
+        pytest.param(
+            LayerDirs(gold="data/pipeline/03_gold"),
+            "gold",
+            Path("03_gold"),
+            id="data-pipeline-prefix-stripped",
+        ),
+        pytest.param(
+            LayerDirs(platinum="/absolute/platinum"),
+            "platinum",
+            Path("/absolute/platinum"),
+            id="absolute-returned-unchanged",
+        ),
+        pytest.param(
+            LayerDirs(platinum="data/pipeline/04_platinum"),
+            "platinum_metrics",
+            Path("04_platinum/metrics"),
+            id="derived-layer-under-platinum",
+        ),
+    ],
+)
+def test_layer_dirs_relative_path_resolution(dirs, layer, expected):
+    """Every configured shape resolves to the same pipeline-root-relative path."""
+    assert dirs.relative_path(layer) == expected

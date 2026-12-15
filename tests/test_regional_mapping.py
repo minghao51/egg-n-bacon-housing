@@ -111,9 +111,12 @@ def _official_names_from_geojson() -> set[str]:
 
 class TestOfficialPlanningAreaCoverage:
     def test_mapping_covers_every_official_planning_area(self):
-        unmapped = sorted(
-            name for name in _OFFICIAL_PLANNING_AREAS if get_region_for_planning_area(name) is None
-        )
+        names = set(_OFFICIAL_PLANNING_AREAS)
+        # Cross-check the embedded fixture against the synced OneMap GeoJSON
+        # when it is available (R2-synced manual content, absent in some CI runs).
+        if _GEOMETRY_PATH.exists():
+            names |= _official_names_from_geojson()
+        unmapped = sorted(name for name in names if get_region_for_planning_area(name) is None)
         assert unmapped == []
 
     def test_mapping_keys_exactly_match_official_planning_areas(self):
@@ -124,21 +127,18 @@ class TestOfficialPlanningAreaCoverage:
     def test_embedded_fixture_matches_geojson(self):
         assert _OFFICIAL_PLANNING_AREAS == _official_names_from_geojson()
 
-    @pytest.mark.skipif(not _GEOMETRY_PATH.exists(), reason="OneMap GeoJSON not synced from R2")
-    def test_every_geojson_planning_area_maps_to_a_region(self):
-        for name in sorted(_official_names_from_geojson()):
-            assert get_region_for_planning_area(name) is not None, name
-
 
 class TestRegionAssignments:
-    def test_ccr_spot_check(self):
-        assert get_region_for_planning_area("ORCHARD") == "CCR"
-
-    def test_rcr_spot_check(self):
-        assert get_region_for_planning_area("QUEENSTOWN") == "RCR"
-
-    def test_ocr_spot_check(self):
-        assert get_region_for_planning_area("BEDOK") == "OCR"
+    @pytest.mark.parametrize(
+        ("planning_area", "expected_region"),
+        [
+            ("ORCHARD", "CCR"),
+            ("QUEENSTOWN", "RCR"),
+            ("BEDOK", "OCR"),
+        ],
+    )
+    def test_spot_checks_map_area_to_expected_segment(self, planning_area, expected_region):
+        assert get_region_for_planning_area(planning_area) == expected_region
 
     def test_all_values_are_coarse_market_segments(self):
         """FU-1: values are exactly the app Region type strings (app parity)."""

@@ -6,7 +6,6 @@ import sys
 import pytest
 
 from egg_n_bacon_housing.utils.logging_config import (
-    LEVEL_MAP,
     setup_logging,
     setup_logging_from_env,
 )
@@ -131,34 +130,28 @@ class TestHandlerRouting:
         assert "file info" not in err
 
 
-class TestLevelMap:
-    def test_maps_every_standard_level(self):
-        assert LEVEL_MAP == {
-            "DEBUG": logging.DEBUG,
-            "INFO": logging.INFO,
-            "WARNING": logging.WARNING,
-            "ERROR": logging.ERROR,
-            "CRITICAL": logging.CRITICAL,
-        }
-
-
 class TestSetupLoggingFromEnv:
-    def test_reads_log_level_env(self, monkeypatch):
-        monkeypatch.setenv("LOG_LEVEL", "DEBUG")
-        setup_logging_from_env()
-        assert logging.root.level == logging.DEBUG
+    @pytest.mark.parametrize(
+        ("env_value", "expected"),
+        [
+            pytest.param("DEBUG", logging.DEBUG, id="debug"),
+            pytest.param("INFO", logging.INFO, id="info"),
+            pytest.param("WARNING", logging.WARNING, id="warning"),
+            pytest.param("ERROR", logging.ERROR, id="error"),
+            pytest.param("CRITICAL", logging.CRITICAL, id="critical"),
+            pytest.param("warning", logging.WARNING, id="lowercase-accepted"),
+            pytest.param("NOT_A_LEVEL", logging.INFO, id="invalid-falls-back-to-info"),
+            pytest.param(None, logging.INFO, id="unset-defaults-to-info"),
+        ],
+    )
+    def test_reads_log_level_env(self, monkeypatch, env_value, expected):
+        """Every standard level round-trips through LOG_LEVEL; a typo or an
+        unset value falls back to INFO instead of crashing or flooding DEBUG."""
+        if env_value is None:
+            monkeypatch.delenv("LOG_LEVEL", raising=False)
+        else:
+            monkeypatch.setenv("LOG_LEVEL", env_value)
 
-    def test_accepts_lowercase_values(self, monkeypatch):
-        monkeypatch.setenv("LOG_LEVEL", "warning")
         setup_logging_from_env()
-        assert logging.root.level == logging.WARNING
 
-    def test_invalid_value_falls_back_to_info(self, monkeypatch):
-        monkeypatch.setenv("LOG_LEVEL", "NOT_A_LEVEL")
-        setup_logging_from_env()
-        assert logging.root.level == logging.INFO
-
-    def test_unset_defaults_to_info(self, monkeypatch):
-        monkeypatch.delenv("LOG_LEVEL", raising=False)
-        setup_logging_from_env()
-        assert logging.root.level == logging.INFO
+        assert logging.root.level == expected

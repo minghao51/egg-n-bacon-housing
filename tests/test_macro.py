@@ -18,92 +18,106 @@ _MACRO_LOGGER = "egg_n_bacon_housing.components.ingestion.macro"
 
 
 class TestGdpFallback:
-    def test_preferred_label_present_uses_it_without_warning(self, caplog):
+    def test_preferred_label_present_uses_that_series(self):
+        # The preferred series is deliberately NOT the first row: selecting it
+        # (rather than falling back to the first label) is visible in the values.
         raw = pd.DataFrame(
             [
+                {
+                    "DataSeries": "Percent Change Over Same Period Previous Year",
+                    "20261Q": "3.1",
+                    "20262Q": "3.2",
+                },
                 {
                     "DataSeries": "GDP In Chained (2015) Dollars",
                     "20261Q": "100.0",
                     "20262Q": "110.0",
                 },
-                {"DataSeries": "Percent Change Over Same Period Previous Year", "20261Q": "3.1"},
             ]
         )
 
-        with caplog.at_level(logging.WARNING, logger=_MACRO_LOGGER):
-            result = macro._transform_gdp(raw)
+        result = macro._transform_gdp(raw)
 
         assert result["gdp"].tolist() == [100.0, 110.0]
         assert result["quarter"].dt.strftime("%Y-%m-%d").tolist() == ["2026-03-31", "2026-06-30"]
-        assert caplog.records == []
 
-    def test_preferred_label_absent_warns_and_uses_first_series(self, caplog):
+    def test_preferred_label_absent_falls_back_to_first_series(self):
         raw = pd.DataFrame(
             [
                 {"DataSeries": "Fallback GDP Label", "20261Q": "100.0", "20262Q": "110.0"},
+                {
+                    "DataSeries": "Percent Change Over Same Period Previous Year",
+                    "20261Q": "3.1",
+                    "20262Q": "3.2",
+                },
             ]
         )
 
-        with caplog.at_level(logging.WARNING, logger=_MACRO_LOGGER):
-            result = macro._transform_gdp(raw)
+        result = macro._transform_gdp(raw)
 
+        # First series of the frame is melted; the result is not empty.
         assert result["gdp"].tolist() == [100.0, 110.0]
-        warnings = [r for r in caplog.records if "not found" in r.getMessage()]
-        assert len(warnings) == 1, caplog.text
-        message = warnings[0].getMessage()
-        assert "GDP In Chained (2015) Dollars" in message  # preferred series named
-        assert "Fallback GDP Label" in message  # series actually used named
-        assert "available labels" in message  # available labels listed
+        assert result["quarter"].dt.strftime("%Y-%m-%d").tolist() == ["2026-03-31", "2026-06-30"]
 
-    def test_preferred_label_absent_and_empty_frame_warns_and_degrades(self, caplog):
+    def test_preferred_label_absent_and_empty_frame_degrades_to_empty(self):
         """Fallback path with a preferred-label-less frame that melts to nothing
-        (no parseable quarters) still warns, and returns an empty frame."""
+        (no parseable quarters) degrades to an empty frame instead of crashing."""
         raw = pd.DataFrame([{"DataSeries": "GDP In Chained (2015) Dollars", "junk": "x"}])
 
-        with caplog.at_level(logging.WARNING, logger=_MACRO_LOGGER):
-            result = macro._transform_gdp(raw)
+        result = macro._transform_gdp(raw)
 
         assert result.empty
-        warnings = [r for r in caplog.records if "not found" in r.getMessage()]
-        assert len(warnings) == 1
+        assert list(result.columns) == ["quarter", "gdp"]
 
 
 class TestLabelColumnFallback:
-    def test_monthly_melt_warns_when_dataseries_header_missing(self, caplog):
-        raw = pd.DataFrame([{"_id": 0, "Indicator": "All Items", "2026Jan": "101.0"}])
+    def test_monthly_melt_uses_first_non_id_column_on_header_drift(self):
+        # A distractor column sits between the label and the period columns: a
+        # last-column label choice would melt no 'All Items' rows.
+        raw = pd.DataFrame([{"_id": 0, "Indicator": "All Items", "Notes": "x", "2026Jan": "101.0"}])
 
-        with caplog.at_level(logging.WARNING, logger=_MACRO_LOGGER):
-            result = macro._melt_pivot_monthly(raw, "All Items", "cpi")
+        result = macro._melt_pivot_monthly(raw, "All Items", "cpi")
 
         assert result["cpi"].tolist() == [101.0]
-        fallbacks = [r for r in caplog.records if "DataSeries" in r.getMessage()]
-        assert len(fallbacks) == 1
-        message = fallbacks[0].getMessage()
-        assert "'Indicator'" in message  # column actually used
-        assert "'_id'" in message and "'2026Jan'" in message  # available columns listed
+        assert result["date"].dt.strftime("%Y-%m-%d").tolist() == ["2026-01-01"]
+        assert list(result.columns) == ["date", "cpi"]
 
-    def test_quarterly_melt_warns_when_dataseries_header_missing(self, caplog):
-        raw = pd.DataFrame([{"_id": 0, "Series": "Total Unemployment Rate", "20261Q": "2.0"}])
+    def test_quarterly_melt_uses_first_non_id_column_on_header_drift(self):
+        raw = pd.DataFrame(
+            [
+                {
+                    "_id": 0,
+                    "Series": "Total Unemployment Rate",
+                    "Notes": "x",
+                    "20261Q": "2.0",
+                }
+            ]
+        )
 
-        with caplog.at_level(logging.WARNING, logger=_MACRO_LOGGER):
-            result = macro._melt_pivot_quarterly(
-                raw, "Total Unemployment Rate", "unemployment_rate"
-            )
+        result = macro._melt_pivot_quarterly(raw, "Total Unemployment Rate", "unemployment_rate")
 
         assert result["unemployment_rate"].tolist() == [2.0]
-        assert len([r for r in caplog.records if "DataSeries" in r.getMessage()]) == 1
+        assert result["quarter"].dt.strftime("%Y-%m-%d").tolist() == ["2026-03-31"]
+        assert list(result.columns) == ["quarter", "unemployment_rate"]
 
-    def test_wage_growth_uses_first_non_id_column_not_last(self, caplog):
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            # Canonical layout: the label column IS 'DataSeries'.
+            pd.DataFrame([{"metric": "ignored", "DataSeries": "Overall Economy", "2025": "4.5"}]),
+            # Schema drift: no 'DataSeries', so the label is the first non-_id column.
+            pd.DataFrame([{"_id": 0, "Indicator": "Overall Economy", "2025": "4.5"}]),
+        ],
+        ids=["dataseries-header", "dataseries-missing"],
+    )
+    def test_wage_growth_uses_first_non_id_column_not_last(self, raw):
         """Unified rule: the label is the first non-``_id`` column (position 1).
 
         The pre-WS12 wage-growth code used the LAST column, which on a frame
         without ``DataSeries`` would pick the period column '2025' as the
-        label and melt garbage.
+        label and melt garbage (an empty melt raises DatasetFetchError).
         """
-        raw = pd.DataFrame([{"_id": 0, "Indicator": "Overall Economy", "2025": "4.5"}])
-
-        with caplog.at_level(logging.WARNING, logger=_MACRO_LOGGER):
-            result = macro._transform_wage_growth(raw)
+        result = macro._transform_wage_growth(raw)
 
         assert result["wage_growth"].tolist() == [4.5, 4.5, 4.5, 4.5]
         assert result["quarter"].dt.strftime("%Y-%m-%d").tolist() == [
@@ -112,18 +126,6 @@ class TestLabelColumnFallback:
             "2025-09-30",
             "2025-12-31",
         ]
-        fallbacks = [r for r in caplog.records if "DataSeries" in r.getMessage()]
-        assert len(fallbacks) == 1
-        assert "'Indicator'" in fallbacks[0].getMessage()
-
-    def test_wage_growth_with_dataseries_header_does_not_warn(self, caplog):
-        raw = pd.DataFrame([{"metric": "ignored", "DataSeries": "Overall Economy", "2025": "4.5"}])
-
-        with caplog.at_level(logging.WARNING, logger=_MACRO_LOGGER):
-            result = macro._transform_wage_growth(raw)
-
-        assert result["wage_growth"].tolist() == [4.5] * 4
-        assert caplog.records == []
 
     def test_gdp_resolves_label_column_once_when_header_missing(self, caplog):
         """GDP's two melts share one resolved label column: exactly one

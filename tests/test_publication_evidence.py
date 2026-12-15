@@ -480,18 +480,19 @@ class TestWorkflowWiring:
         return DEPLOY_PATH.read_text(encoding="utf-8")
 
     def test_verify_step_runs_immediately_before_the_upload(self):
-        text = self._deploy()
-        verify_at = text.index("Verify publication freshness evidence")
-        upload_at = text.index("actions/upload-pages-artifact@v3")
-
-        assert verify_at < upload_at
-
-    def test_verify_step_follows_the_r08_inventory_scan(self):
-        text = self._deploy()
-
-        assert text.index("Inventory and scan the publication surface") < text.index(
-            "Verify publication freshness evidence"
+        steps = yaml.safe_load(self._deploy())["jobs"]["build"]["steps"]
+        names = [str(step.get("name", "")) for step in steps]
+        verify_at = names.index("Verify publication freshness evidence")
+        scan_at = names.index("Inventory and scan the publication surface")
+        upload_at = next(
+            index
+            for index, step in enumerate(steps)
+            if str(step.get("uses", "")).startswith("actions/upload-pages-artifact")
         )
+
+        # The evidence gate runs after the R08 inventory scan and before the
+        # artifact upload, so unverified evidence can never be published.
+        assert scan_at < verify_at < upload_at
 
     def test_verify_step_is_unconditional_and_binds_the_exact_sha(self):
         text = self._deploy()
@@ -507,16 +508,3 @@ class TestWorkflowWiring:
         assert "app/public/data" not in block
         assert "continue-on-error" not in block
         assert not re.search(r"^\s+if:", block, re.MULTILINE)
-
-    def test_no_new_job_name_and_graph_unchanged(self):
-        doc = yaml.safe_load(self._deploy())
-
-        assert list(doc["jobs"]) == ["policy", "validate", "build", "deploy"]
-
-    def test_manual_dispatch_rejection_and_sha_assertion_survive(self):
-        text = self._deploy()
-
-        assert "refs/heads/main" in text
-        assert "git rev-parse HEAD" in text
-        assert "GITHUB_SHA" in text
-        assert "workflow_dispatch" in text

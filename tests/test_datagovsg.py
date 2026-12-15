@@ -2,6 +2,7 @@
 
 import importlib
 import threading
+import time
 from unittest.mock import MagicMock, patch
 
 import pandas as pd
@@ -456,62 +457,21 @@ class TestDatagovMultiPagePagination:
         # Fallback is min(2**1, 30) for the first retry attempt.
         assert sleep_calls == [2]
 
-    def test_rate_limit_429_caps_huge_numeric_retry_after_at_60(self, monkeypatch):
-        """A hostile/misconfigured Retry-After: 3600 must sleep exactly 60s, not an hour."""
-        datagov = _get_datagov_module()
-
-        call_count = 0
-        sleep_calls = []
-
-        def fake_get(url, timeout=60):
-            nonlocal call_count
-            call_count += 1
-            if call_count == 1:
-                response = MagicMock()
-                response.status_code = 429
-                response.headers = {"Retry-After": "3600"}
-                response.raise_for_status.side_effect = requests.HTTPError(
-                    "429 Too Many Requests", response=response
-                )
-                return response
-
-            response = MagicMock()
-            response.status_code = 200
-            response.raise_for_status.return_value = None
-            response.json.return_value = {
-                "result": {
-                    "records": [{"id": 1}],
-                    "_links": {},
-                    "total": 1,
-                }
-            }
-            return response
-
-        def fake_sleep(seconds):
-            sleep_calls.append(seconds)
-
-        monkeypatch.setattr(requests.Session, "get", MagicMock(side_effect=fake_get))
-        monkeypatch.setattr(datagov.time, "sleep", fake_sleep)
-
-        result = datagov.fetch_datagovsg_dataset(
-            "https://data.gov.sg/api/action/datastore_search?resource_id=",
-            "dataset-id",
-            use_cache=False,
-        )
-
-        assert call_count == 2
-        assert len(result) == 1
-        assert sleep_calls == [60]
-
-    def test_rate_limit_429_caps_far_future_http_date_retry_after_at_60(self, monkeypatch):
-        """An HTTP-date Retry-After one hour in the future must also be capped to 60s."""
+    @pytest.mark.parametrize(
+        "retry_after_kind",
+        [pytest.param("seconds", id="numeric-3600"), pytest.param("http-date", id="http-date-1h")],
+    )
+    def test_rate_limit_429_caps_retry_after_at_60(self, monkeypatch, retry_after_kind):
+        """A huge Retry-After (either RFC 7231 form) must sleep exactly 60s, not an hour."""
         import datetime as dt
         import email.utils
 
         datagov = _get_datagov_module()
 
-        retry_at = dt.datetime.now(dt.UTC) + dt.timedelta(hours=1)
-        header = email.utils.format_datetime(retry_at)
+        if retry_after_kind == "http-date":
+            header = email.utils.format_datetime(dt.datetime.now(dt.UTC) + dt.timedelta(hours=1))
+        else:
+            header = "3600"
 
         call_count = 0
         sleep_calls = []
@@ -555,58 +515,6 @@ class TestDatagovMultiPagePagination:
         assert call_count == 2
         assert len(result) == 1
         assert sleep_calls == [60]
-
-    def test_empty_results_returns_empty_dataframe(self, monkeypatch):
-        """Should return empty DataFrame when no records in response."""
-        datagov = _get_datagov_module()
-
-        def fake_get(url, timeout=60):
-            response = MagicMock()
-            response.status_code = 200
-            response.raise_for_status.return_value = None
-            response.json.return_value = {
-                "result": {
-                    "records": [],
-                    "_links": {},
-                    "total": 0,
-                }
-            }
-            return response
-
-        monkeypatch.setattr(requests.Session, "get", MagicMock(side_effect=fake_get))
-        monkeypatch.setattr(datagov.time, "sleep", lambda *_: None)
-
-        result = datagov.fetch_datagovsg_dataset(
-            "https://data.gov.sg/api/action/datastore_search?resource_id=",
-            "dataset-id",
-            use_cache=False,
-        )
-
-        assert isinstance(result, pd.DataFrame)
-        assert result.empty
-
-    def test_no_records_key_returns_empty(self, monkeypatch):
-        """Should return empty when result has no records key."""
-        datagov = _get_datagov_module()
-
-        def fake_get(url, timeout=60):
-            response = MagicMock()
-            response.status_code = 200
-            response.raise_for_status.return_value = None
-            response.json.return_value = {"result": {"_links": {}}}
-            return response
-
-        monkeypatch.setattr(requests.Session, "get", MagicMock(side_effect=fake_get))
-        monkeypatch.setattr(datagov.time, "sleep", lambda *_: None)
-
-        result = datagov.fetch_datagovsg_dataset(
-            "https://data.gov.sg/api/action/datastore_search?resource_id=",
-            "dataset-id",
-            use_cache=False,
-        )
-
-        assert isinstance(result, pd.DataFrame)
-        assert result.empty
 
 
 class TestFetchDatagovsgGeojson:
@@ -702,7 +610,11 @@ class TestInitiateDownloadRetry:
 
     def test_initiate_retries_429_then_succeeds(self, monkeypatch):
         datagovsg = _get_datagov_module()
-        monkeypatch.setattr("tenacity.nap.sleep", lambda _s: None)
+        # tenacity's default sleep calls `time.sleep`, which is what actually
+        # waits; patching `tenacity.nap.sleep` is a no-op because `@retry`
+        # bound the sleep callable when the decorator was built at import time.
+        sleeps: list[float] = []
+        monkeypatch.setattr(time, "sleep", sleeps.append)
 
         status_codes = iter([429, 429, 200])
 
@@ -739,10 +651,14 @@ class TestInitiateDownloadRetry:
             result = datagovsg.fetch_datagovsg_geojson("d_test", use_cache=False)
 
         assert result["type"] == "FeatureCollection"
+        # 429 raised as a plain RequestException (no Retry-After), so the wait
+        # falls back to wait_exponential(multiplier=2, min=2): 2s then 4s.
+        assert sleeps == [2.0, 4.0]
 
     def test_initiate_exhausts_retries_then_raises(self, monkeypatch):
         datagovsg = _get_datagov_module()
-        monkeypatch.setattr("tenacity.nap.sleep", lambda _s: None)
+        sleeps: list[float] = []
+        monkeypatch.setattr(time, "sleep", sleeps.append)
 
         def mock_get(*args, **kwargs):
             response = MagicMock()
@@ -753,6 +669,8 @@ class TestInitiateDownloadRetry:
         with patch.object(requests.Session, "get", side_effect=mock_get):
             with pytest.raises(datagovsg.DatasetFetchError, match="initiate"):
                 datagovsg.fetch_datagovsg_geojson("d_test", use_cache=False)
+        # Four attempts, three exponential backoff waits: 2s, 4s, 8s.
+        assert sleeps == [2.0, 4.0, 8.0]
 
 
 class TestDatagov413PageShrink:
@@ -1081,10 +999,20 @@ class TestPaginationCompleteness:
         with pytest.raises(DatasetFetchError, match="missing 'result'"):
             datagov.fetch_datagovsg_dataset(self.PREFIX, self.DATASET_ID, use_cache=False)
 
-    def test_first_page_without_records_and_zero_total_is_empty(self, monkeypatch):
-        """Deliberate empty-dataset shape: no records AND no rows advertised."""
+    @pytest.mark.parametrize(
+        "page_kwargs",
+        [
+            pytest.param({"records": [], "total": 0}, id="empty-records-zero-total"),
+            pytest.param({"total": 0}, id="no-records-key-zero-total"),
+            pytest.param({}, id="no-records-key-no-total"),
+        ],
+    )
+    def test_first_page_without_rows_and_nothing_advertised_is_empty(
+        self, monkeypatch, page_kwargs
+    ):
+        """Deliberate empty-dataset shapes (no rows, nothing advertised) are empty."""
         datagov = _get_datagov_module()
-        self._install(monkeypatch, datagov, [self._ok(self._page(total=0))])
+        self._install(monkeypatch, datagov, [self._ok(self._page(**page_kwargs))])
 
         result = datagov.fetch_datagovsg_dataset(self.PREFIX, self.DATASET_ID, use_cache=False)
 

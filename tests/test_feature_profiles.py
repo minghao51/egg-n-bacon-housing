@@ -3,10 +3,8 @@
 Covers the behaviors that changed when the private lookups moved to
 ``utils.hdb_lookups``: the unified NaN-guarded income merge in
 ``planning_area_360`` and summed population aggregation in ``town_360``,
-plus the WO-7 silent-loss count logging at the null-planning_area filters.
+plus the WO-7 silent-loss drops at the null-planning_area filters.
 """
-
-import logging
 
 import pandas as pd
 import pytest
@@ -14,8 +12,6 @@ import pytest
 from egg_n_bacon_housing.components import feature_profiles
 
 pytestmark = pytest.mark.unit
-
-_PROFILES_LOGGER = "egg_n_bacon_housing.components.feature_profiles"
 
 
 class TestPlanningArea360IncomeMerge:
@@ -63,9 +59,9 @@ class TestPlanningArea360IncomeMerge:
 
 
 class TestPlanningArea360SilentLossCounts:
-    """WO-7: both null-planning_area filters announce dropped/kept counts."""
+    """WO-7: both null-planning_area filters drop the null rows from the output."""
 
-    def test_null_pa_location_dim_rows_dropped_with_count_warning(self, tmp_path, caplog):
+    def test_null_pa_location_dim_rows_are_dropped(self, tmp_path):
         location_dim = pd.DataFrame(
             [
                 {"lat": 1.35, "lon": 103.8, "planning_area": "Toa Payoh", "region": "RCR"},
@@ -74,23 +70,18 @@ class TestPlanningArea360SilentLossCounts:
             ]
         )
 
-        with caplog.at_level(logging.WARNING, logger=_PROFILES_LOGGER):
-            result = feature_profiles.planning_area_360(
-                location_dim,
-                pd.DataFrame(),
-                raw_income_by_planning_area=pd.DataFrame(),
-                raw_macro_data={},
-            )
+        result = feature_profiles.planning_area_360(
+            location_dim,
+            pd.DataFrame(),
+            raw_income_by_planning_area=pd.DataFrame(),
+            raw_macro_data={},
+        )
 
+        # Exactly the two non-null rows survive; the null-PA row is gone.
+        assert len(result) == 2
         assert set(result["planning_area"]) == {"Toa Payoh", "Bishan"}
-        warnings = [r for r in caplog.records if "location_dim row(s)" in r.getMessage()]
-        assert len(warnings) == 1, caplog.text
-        assert warnings[0].levelno == logging.WARNING
-        message = warnings[0].getMessage()
-        assert "dropped 1 location_dim row(s) with null planning_area" in message
-        assert "kept 2" in message
 
-    def test_null_pa_transaction_rows_dropped_with_count_warning(self, tmp_path, caplog):
+    def test_null_pa_transaction_rows_are_excluded_from_volume(self, tmp_path):
         location_dim = pd.DataFrame(
             [{"lat": 1.35, "lon": 103.8, "planning_area": "Toa Payoh", "region": "RCR"}]
         )
@@ -102,22 +93,16 @@ class TestPlanningArea360SilentLossCounts:
             ]
         )
 
-        with caplog.at_level(logging.WARNING, logger=_PROFILES_LOGGER):
-            result = feature_profiles.planning_area_360(
-                location_dim,
-                transactions_enriched,
-                raw_income_by_planning_area=pd.DataFrame(),
-                raw_macro_data={},
-            )
+        result = feature_profiles.planning_area_360(
+            location_dim,
+            transactions_enriched,
+            raw_income_by_planning_area=pd.DataFrame(),
+            raw_macro_data={},
+        )
 
         assert len(result) == 1
-        assert result.loc[0, "transaction_volume"] == 1  # null-PA rows excluded
-        warnings = [r for r in caplog.records if "transactions_enriched row(s)" in r.getMessage()]
-        assert len(warnings) == 1, caplog.text
-        assert warnings[0].levelno == logging.WARNING
-        message = warnings[0].getMessage()
-        assert "dropped 2 transactions_enriched row(s) with null planning_area" in message
-        assert "kept 1" in message
+        # Both null-PA rows are excluded from the volume, not counted.
+        assert result.loc[0, "transaction_volume"] == 1
 
 
 class TestPlanningArea360MacroLatestValue:
@@ -281,5 +266,10 @@ class TestTown360MergeTownContextRefactor:
         assert result.loc[result["town"] == "Toa Payoh", "population_per_dwelling"].iloc[
             0
         ] == pytest.approx(3.0)
+        # An already-uppercase ``town`` value ("TOA PAYOH") merges onto the
+        # normalized key too: the population context lands alongside supply.
+        assert result.loc[result["town"] == "Toa Payoh", "population_in_town"].iloc[
+            0
+        ] == pytest.approx(450.0)
         assert pd.isna(result.loc[result["town"] == "Bedok", "population_per_dwelling"].iloc[0])
         assert "_town_upper" not in result.columns

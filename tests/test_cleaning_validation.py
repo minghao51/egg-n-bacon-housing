@@ -55,7 +55,15 @@ class TestHDBValidation:
         assert result.iloc[0]["price"] == 500000.0
         assert not list(tmp_path.rglob("*.parquet"))
 
-    def test_hdb_validated_with_invalid_price(self, tmp_path):
+    @pytest.mark.parametrize(
+        "price",
+        [
+            pytest.param(-0.01, id="just-below-zero"),
+            pytest.param(-100.0, id="negative"),
+            pytest.param(-1_000_000.0, id="large-negative"),
+        ],
+    )
+    def test_hdb_validated_with_invalid_price(self, tmp_path, price):
         """Test that transactions with invalid price fail validation."""
         cleaning = _get_cleaning_module()
 
@@ -63,7 +71,7 @@ class TestHDBValidation:
             [
                 {
                     "transaction_date": pd.Timestamp("2023-01-01"),
-                    "price": -100.0,
+                    "price": price,
                     "lat": 1.35,
                     "lon": 103.8,
                     "property_type": "hdb",
@@ -97,7 +105,6 @@ class TestHDBValidation:
     def test_cleaned_hdb_transactions_fills_remaining_lease_in_months(self, tmp_path):
         """Test missing remaining_lease_months is backfilled in months, not years."""
         cleaning = _get_cleaning_module()
-
         raw_data = pd.DataFrame(
             [
                 {
@@ -117,6 +124,9 @@ class TestHDBValidation:
         result = cleaning.cleaned_hdb_transactions(raw_data)
 
         assert not result.empty
+        # resale_price is renamed to the silver ``price`` contract column.
+        assert "price" in result.columns
+        assert result.loc[0, "price"] == pytest.approx(500000.0)
         assert result.loc[0, "remaining_lease_months"] == 900
 
     def test_cleaned_hdb_transactions_requires_month_column(self, tmp_path):

@@ -6,6 +6,7 @@
 - **Minimal scope** — Only what's needed. No scope-creep refactors.
 - **Check skills** — Before any task, check + follow the matching repository skill in `.agents/skills/`.
 - **Verify** — Lint + type-check after changes (`uv run mypy` is the gate; `uv run python scripts/tools/pyright_ratchet.py` must report no growth). Frontend: `cd app && bun run test:unit && bun run astro check` (astro-check baseline is 0 errors / 0 warnings / 22 hints; touched files must add none). Data boundary: `uv run pytest tests/test_export_app_data.py --no-cov -q` and `uv run ruff check`.
+- **Delete before adding** — When a test is brittle or redundant, fix or remove it rather than adding another alongside.
 - **Restore generated data** — `cd app && bun run build` rewrites `app/public/data/catalog.jsonl.gz`; revert it with `git checkout -- app/public/data/catalog.jsonl.gz` unless a data refresh is authorised.
 - **No commits** — Never commit unless explicitly asked.
 
@@ -64,6 +65,31 @@ Data lives in `data/pipeline/` with medallion layers:
 - `02_silver/` — validated, cleaned data
 - `03_gold/` — feature-enriched data
 - `04_platinum/` — predictions, exports, metrics
+
+## Tests
+
+Add a test only if you can name the bug it catches. Prefer extending a parametrized
+test over adding a new one. Never edit an assertion just to make it pass.
+
+- **Assert public inputs and outputs only.** Private helpers, call order and log text are
+  implementation, not behaviour. If a rename of a log message or a facade signature breaks a
+  test, that test is wrong.
+- **Real objects by default.** Fake only network, clock and vendor APIs. Mocking our own modules
+  produces a test that restates the implementation.
+- **Never guard an assertion away.** `if not result.empty:` / `assert x is not None` / "nothing
+  raised" / passing an unused `tmp_path` makes a test that cannot fail. If it cannot fail for a
+  real bug, it is not a test.
+- **Invariants beat examples.** e.g. changing future prices must not change past features
+  (see `tests/test_property_based.py`).
+- **Tolerances, not equalities.** `pytest.approx` / `assert_frame_equal(rtol=...)`; no exact
+  float equality and no large snapshots without a stated reason.
+- **Levels.** Unit = return and feature maths, calendars, time zones, corporate actions, no
+  look-ahead leakage. Integration = ingest → storage → read back on `tmp_path`, schema
+  contracts, DAG on a small fixture, source-failure fallback. E2E = ~3–5 CLI runs on a frozen
+  dataset checking exit code and output schema. Mark slow and live tests `@pytest.mark.slow` /
+  `@pytest.mark.live` so PRs run only the fast set.
+- **Coverage is a floor, not a target.** A high threshold buys filler tests. Prefer a modest
+  floor plus a stricter check on changed lines.
 
 ## Repository Agent Skills
 

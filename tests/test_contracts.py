@@ -9,55 +9,75 @@ pytestmark = pytest.mark.unit
 
 
 class TestRequireColumns:
-    def test_all_present_passes(self):
-        df = pd.DataFrame({"lat": [1.3], "lon": [103.8], "price": [500_000]})
+    @pytest.mark.parametrize(
+        ("df", "required", "dataset"),
+        [
+            pytest.param(
+                pd.DataFrame({"lat": [1.3], "lon": [103.8], "price": [500_000]}),
+                {"lat", "lon", "price"},
+                "geocoded_validated",
+                id="all-present",
+            ),
+            pytest.param(
+                pd.DataFrame({"a": pd.Series([], dtype="float64")}),
+                {"a"},
+                "no_rows",
+                id="column-present-but-zero-rows",
+            ),
+            pytest.param(pd.DataFrame(), set(), "anything", id="empty-requirement"),
+            pytest.param(
+                pd.DataFrame({"a": [1], "b": [2], "extra": ["ignored"]}),
+                {"a"},
+                "with_extra",
+                id="extra-columns-allowed",
+            ),
+        ],
+    )
+    def test_satisfied_contracts_return_none(self, df, required, dataset):
+        """A satisfied column contract returns None: row count and extra columns
+        are irrelevant, and an empty requirement is trivially satisfied."""
+        assert require_columns(df, required, dataset) is None
 
-        assert require_columns(df, {"lat", "lon", "price"}, "geocoded_validated") is None
-
-    def test_missing_single_column_raises_with_dataset_name_and_column(self):
-        df = pd.DataFrame({"lat": [1.3], "lon": [103.8]})
-
-        with pytest.raises(ValueError, match="geocoded_validated") as excinfo:
-            require_columns(df, {"lat", "lon", "price"}, "geocoded_validated")
-
-        assert "['price']" in str(excinfo.value)
-
-    def test_missing_columns_are_reported_sorted(self):
-        df = pd.DataFrame(columns=["transaction_date"])
-
+    @pytest.mark.parametrize(
+        ("df", "required", "dataset", "expected"),
+        [
+            pytest.param(
+                pd.DataFrame({"transaction_date": pd.Series([], dtype="object")}),
+                {"price", "lat", "lon"},
+                "transactions_enriched",
+                "transactions_enriched is missing required columns: ['lat', 'lon', 'price']",
+                id="sorted-regardless-of-set-order",
+            ),
+            pytest.param(
+                pd.DataFrame({"lat": [1.3], "lon": [103.8]}),
+                {"lat", "lon", "price"},
+                "geocoded_validated",
+                "geocoded_validated is missing required columns: ['price']",
+                id="single-missing-column",
+            ),
+            pytest.param(
+                pd.DataFrame(),
+                {"b", "a"},
+                "empty_frame",
+                "empty_frame is missing required columns: ['a', 'b']",
+                id="zero-row-frame-still-checked",
+            ),
+            pytest.param(
+                pd.DataFrame({"keep": [1]}),
+                {"keep", "x", "y", "z"},
+                "my_dataset",
+                "my_dataset is missing required columns: ['x', 'y', 'z']",
+                id="present-columns-never-listed",
+            ),
+        ],
+    )
+    def test_missing_columns_raise_with_dataset_and_sorted_list(
+        self, df, required, dataset, expected
+    ):
+        """The message names the dataset and lists exactly the sorted missing
+        columns — present columns are never reported, and zero-row frames are
+        not exempt from the contract."""
         with pytest.raises(ValueError) as excinfo:
-            require_columns(df, {"price", "lat", "lon"}, "transactions_enriched")
+            require_columns(df, required, dataset)
 
-        # The message carries the sorted missing list regardless of set order.
-        assert str(excinfo.value) == (
-            "transactions_enriched is missing required columns: ['lat', 'lon', 'price']"
-        )
-
-    def test_empty_required_set_passes_on_empty_frame(self):
-        assert require_columns(pd.DataFrame(), set(), "anything") is None
-
-    def test_required_columns_on_empty_frame_raises(self):
-        with pytest.raises(ValueError, match=r"\['a', 'b'\]"):
-            require_columns(pd.DataFrame(), {"b", "a"}, "empty_frame")
-
-    def test_column_present_but_zero_rows_passes(self):
-        """require_columns is a column-level contract: row count is irrelevant."""
-        df = pd.DataFrame({"a": pd.Series([], dtype="float64")})
-
-        assert require_columns(df, {"a"}, "no_rows") is None
-
-    def test_extra_columns_are_allowed(self):
-        df = pd.DataFrame({"a": [1], "b": [2], "extra": ["ignored"]})
-
-        assert require_columns(df, {"a"}, "with_extra") is None
-
-    def test_error_message_contains_dataset_name_and_full_missing_list(self):
-        df = pd.DataFrame({"keep": [1]})
-
-        with pytest.raises(ValueError) as excinfo:
-            require_columns(df, {"keep", "x", "y", "z"}, "my_dataset")
-
-        message = str(excinfo.value)
-        assert message.startswith("my_dataset is missing required columns: ")
-        assert "['x', 'y', 'z']" in message
-        assert "keep" not in message  # present columns are never listed
+        assert str(excinfo.value) == expected

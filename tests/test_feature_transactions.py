@@ -3,8 +3,8 @@
 Roadmap item 15: the town supply/population orchestration moved into
 ``utils.hdb_lookups.merge_town_context``. These tests pin the refactor:
 
-- an equivalence test against a verbatim replica of the retired inline block
-  (values + row order + columns must match exactly);
+- targeted output assertions on ``merge_town_context`` (row order, context
+  values, NA degradation, no ``_town_upper`` leak, no mutation);
 - a fixture-driven end-to-end test through the real
   ``validate_transactions_enriched`` node with hand-computed expected values.
 
@@ -15,7 +15,6 @@ canonical column instead of re-copying and re-parsing the ~1M-row frame.
 join outcomes on a frame that exercises every join path.
 """
 
-import inspect
 from datetime import date
 
 import numpy as np
@@ -23,50 +22,9 @@ import pandas as pd
 import pytest
 
 from egg_n_bacon_housing.components import feature_transactions
-from egg_n_bacon_housing.utils.hdb_lookups import (
-    dwelling_units_lookup,
-    merge_town_context,
-    population_lookup,
-    population_per_dwelling,
-)
+from egg_n_bacon_housing.utils.hdb_lookups import merge_town_context
 
 pytestmark = pytest.mark.unit
-
-
-def _reference_town_merge(
-    df: pd.DataFrame,
-    raw_dwelling_units_by_town: pd.DataFrame,
-    raw_hdb_resident_population: pd.DataFrame,
-) -> pd.DataFrame:
-    """Verbatim replica of the retired inline block in
-    ``validate_transactions_enriched`` (pre item-15 refactor).
-
-    Kept here as the equivalence oracle: the shared
-    ``merge_town_context`` must reproduce this output exactly.
-    """
-    town_col = "town" if "town" in df.columns else None
-    if town_col:
-        df = df.copy()
-        df["_town_upper"] = df[town_col].astype(str).str.strip().str.upper()
-
-        dwell_lookup = dwelling_units_lookup(raw_dwelling_units_by_town)
-        if not dwell_lookup.empty:
-            df = df.merge(dwell_lookup, on="_town_upper", how="left")
-
-        if "dwelling_units_in_town" not in df.columns:
-            df["dwelling_units_in_town"] = pd.NA
-
-        pop_lookup = population_lookup(raw_hdb_resident_population)
-        if not pop_lookup.empty:
-            df = df.merge(pop_lookup, on="_town_upper", how="left")
-
-        if "population_in_town" not in df.columns:
-            df["population_in_town"] = pd.NA
-
-        df["population_per_dwelling"] = population_per_dwelling(df)
-
-        df = df.drop(columns=["_town_upper"], errors="ignore")
-    return df
 
 
 def _town_fixture_inputs():
@@ -117,23 +75,19 @@ def _town_fixture_inputs():
 
 
 class TestMergeTownContextEquivalence:
-    def test_matches_retired_inline_block_values_and_row_order(self):
-        tx, dwell, population = _town_fixture_inputs()
-
-        reference = _reference_town_merge(tx, dwell, population)
-        result = merge_town_context(tx, dwell, population)
-
-        pd.testing.assert_frame_equal(result, reference)
-
-    def test_matches_retired_inline_block_when_lookups_are_empty(self):
+    def test_empty_lookups_still_publish_na_context_columns(self):
         tx, _dwell, _population = _town_fixture_inputs()
 
-        reference = _reference_town_merge(tx, pd.DataFrame(), pd.DataFrame())
         result = merge_town_context(tx, pd.DataFrame(), pd.DataFrame())
 
-        pd.testing.assert_frame_equal(result, reference)
-        assert result["dwelling_units_in_town"].isna().all()
-        assert result["population_per_dwelling"].isna().all()
+        # Row count and order survive a degraded (empty) lookup frame.
+        assert len(result) == len(tx)
+        assert result["town"].tolist() == tx["town"].tolist()
+        # Every context column is present and NA — no `_town_upper` leak.
+        for col in ("dwelling_units_in_town", "population_in_town", "population_per_dwelling"):
+            assert col in result.columns
+            assert bool(result[col].isna().all())
+        assert "_town_upper" not in result.columns
 
     def test_no_town_column_returns_frame_unchanged(self):
         tx, dwell, population = _town_fixture_inputs()
@@ -141,38 +95,10 @@ class TestMergeTownContextEquivalence:
 
         result = merge_town_context(tx, dwell, population)
 
-        assert result is tx
+        # No context columns appear on a frame with no town key.
+        assert list(result.columns) == list(tx.columns)
+        pd.testing.assert_frame_equal(result, tx)
         assert "population_per_dwelling" not in tx.columns
-
-    def test_matches_retired_town360_block_on_uppercase_town_frame(self):
-        """The town_360 site merged lookups renamed onto its (already
-        uppercase) ``town`` column; merge_town_context must be equivalent."""
-        _tx, dwell, population = _town_fixture_inputs()
-        grouped = pd.DataFrame(
-            {"town": ["TOA PAYOH", "BEDOK", "UNKNOWN TOWN"], "median_price": [1.0, 2.0, 3.0]}
-        )
-
-        # Verbatim replica of the retired town_360 block (annual-value
-        # broadcast excluded — that stays call-site-specific).
-        result_ref = grouped.copy()
-        dwell_lookup = dwelling_units_lookup(dwell)
-        if not dwell_lookup.empty:
-            dwell_lookup = dwell_lookup.rename(columns={"_town_upper": "town"})
-            result_ref = result_ref.merge(dwell_lookup, on="town", how="left")
-        pop_lookup = population_lookup(population)
-        if not pop_lookup.empty:
-            pop_lookup = pop_lookup.rename(columns={"_town_upper": "town"})
-            result_ref = result_ref.merge(pop_lookup, on="town", how="left")
-        if (
-            "dwelling_units_in_town" in result_ref.columns
-            and "population_in_town" in result_ref.columns
-        ):
-            result_ref["population_per_dwelling"] = population_per_dwelling(result_ref)
-
-        result = merge_town_context(grouped, dwell, population)
-
-        pd.testing.assert_frame_equal(result, result_ref)
-        assert "_town_upper" not in result.columns
 
     def test_input_frame_is_not_mutated(self):
         tx, dwell, population = _town_fixture_inputs()
@@ -309,6 +235,7 @@ class TestValidateTransactionsEnrichedTownMerge:
 
         # Input row order preserved; every row survived validation.
         assert enriched["town"].tolist() == ["TOA PAYOH", " bedok ", "UNKNOWN TOWN", "Toa Payoh"]
+        assert len(enriched) == 4  # the context merges fan no rows out
         assert quarantine.empty
 
         # Town context: case/whitespace-normalized joins, per-town values.
@@ -316,7 +243,10 @@ class TestValidateTransactionsEnrichedTownMerge:
         np.testing.assert_allclose(enriched["population_in_town"], [300.0, 250.0, np.nan, 300.0])
         # Ratio: 300/100 = 3.0; BEDOK has 0 units -> NA; unknown town -> NA.
         np.testing.assert_allclose(
-            pd.to_numeric(enriched["population_per_dwelling"], errors="coerce").astype(float),
+            np.asarray(
+                pd.to_numeric(enriched["population_per_dwelling"], errors="coerce"),
+                dtype="float64",
+            ),
             [3.0, np.nan, np.nan, 3.0],
         )
 
@@ -360,7 +290,7 @@ class TestValidateTransactionsEnrichedTownMerge:
             "property_tax",
         ):
             assert col in enriched.columns
-            assert enriched[col].isna().all()
+            assert bool(enriched[col].isna().all())
 
 
 class TestMonthDerivationEquivalence:
@@ -544,6 +474,38 @@ class TestMonthDerivationEquivalence:
             self._run_node(geocoded, self._rental_fixture(), self._macro_fixture())
 
     def test_default_validation_policy_is_sample(self):
-        """Item 22c: node default flipped from "full" to "sample"."""
-        signature = inspect.signature(feature_transactions.validate_transactions_enriched)
-        assert signature.parameters["large_table_validation_policy"].default == "sample"
+        """Item 22c: the node default is "sample".
+
+        Observable form of the policy default: on a 10_050-row frame whose
+        every row violates a model bound, "sample" routes exactly the 10_000
+        sampled rows through pydantic and publishes the 50 unvalidated rows;
+        "full" would quarantine all 10_050 and "fail" would raise.
+        """
+        n_rows = 10_050
+        geocoded = pd.DataFrame(
+            {
+                "lat": [95.0] * n_rows,  # outside the model's [-90, 90] bound
+                "lon": [103.85] * n_rows,
+                "town": ["TOA PAYOH"] * n_rows,
+                "price": [500_000.0] * n_rows,
+                "flat_type": ["4 Room"] * n_rows,
+                "property_type": ["HDB"] * n_rows,
+                "floor_area_sqft": [100.0] * n_rows,
+                "transaction_date": pd.to_datetime(["2024-01-15"] * n_rows),
+            }
+        )
+
+        result = feature_transactions.validate_transactions_enriched(
+            geocoded_validated=geocoded,
+            location_dim=pd.DataFrame(),
+            rental_yield=pd.DataFrame(),
+            raw_macro_data={},
+            raw_dwelling_units_by_town=pd.DataFrame(),
+            raw_hdb_resident_population=pd.DataFrame(),
+            raw_median_annual_value=pd.DataFrame(),
+            raw_income_by_planning_area=pd.DataFrame(),
+            pipeline_as_of_date=date(2024, 4, 1),
+        )
+
+        assert len(result["transactions_enriched_quarantine"]) == 10_000
+        assert len(result["transactions_enriched"]) == n_rows - 10_000
